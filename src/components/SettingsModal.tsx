@@ -239,7 +239,7 @@ export function SettingsModal({
                     id="gemini-api-key-input"
                     type={showKey ? 'text' : 'password'}
                     autoComplete="off"
-                    placeholder="AIza..."
+                    placeholder="AQ. ...（または AIza...）"
                     value={apiKey}
                     onChange={(e) => {
                       setApiKey(e.target.value)
