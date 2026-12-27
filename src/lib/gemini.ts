@@ -1,6 +1,24 @@
 import type { MealCategory, ParsedMealSuggestion } from '../types'
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash'
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
+export const GEMINI_MODEL_OPTIONS: readonly { id: string; label: string }[] = [
+  { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite（推奨・高速/低コスト）' },
+  { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash（高精度）' },
+  { id: 'gemini-4-argon', label: 'gemini-4-argon（上位推論）' },
+] as const
+
+const DEPRECATED_MODEL_MAP: Record<string, string> = {
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.0-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-pro': 'gemini-3.8-flash',
+}
+
+export function normalizeGeminiModel(model?: string): string {
+  const trimmed = (model ?? '').trim()
+  if (!trimmed) return DEFAULT_GEMINI_MODEL
+  return DEPRECATED_MODEL_MAP[trimmed] ?? trimmed
+}
+
 export const MAX_IMAGE_SIDE_PX = 800
 export const JPEG_QUALITY = 0.78
 
@@ -214,7 +232,7 @@ export async function testGeminiConnection(
   model = DEFAULT_GEMINI_MODEL,
 ): Promise<ConnectionTestResult> {
   const trimmedKey = apiKey.trim()
-  const targetModel = model.trim() || DEFAULT_GEMINI_MODEL
+  const targetModel = normalizeGeminiModel(model)
 
   if (!trimmedKey) {
     return { ok: false, message: 'APIキーを入力してください。', model: targetModel }
@@ -231,7 +249,7 @@ export async function testGeminiConnection(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: 'OKとだけ返答してください。' }] }],
-        generationConfig: { maxOutputTokens: 16, temperature: 0 },
+        generationConfig: { maxOutputTokens: 64, temperature: 0 },
       }),
     })
     const latencyMs = Math.round(performance.now() - startedAt)
@@ -286,7 +304,7 @@ export async function analyzeMealWithGemini(params: {
   image?: ResizedImageResult | null
 }): Promise<AnalyzeMealResponse | AnalyzeMealError> {
   const apiKey = params.apiKey.trim()
-  const model = (params.model || DEFAULT_GEMINI_MODEL).trim()
+  const model = normalizeGeminiModel(params.model)
 
   if (!apiKey) {
     return {

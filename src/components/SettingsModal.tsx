@@ -15,7 +15,12 @@ import {
 import { ACTIVITY_LEVELS } from '../types'
 import type { AppState, Gender, UserProfile } from '../types'
 import { formatShortDate } from '../lib/dates'
-import { DEFAULT_GEMINI_MODEL, testGeminiConnection } from '../lib/gemini'
+import {
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODEL_OPTIONS,
+  normalizeGeminiModel,
+  testGeminiConnection,
+} from '../lib/gemini'
 import type { ConnectionTestResult } from '../lib/gemini'
 import { calculateMetabolicSummary } from '../lib/metabolism'
 import { downloadJsonBackup, validateAndNormalizeState } from '../lib/storage'
@@ -43,7 +48,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [profile, setProfile] = useState<UserProfile>(state.profile)
   const [apiKey, setApiKey] = useState(state.settings.geminiApiKey)
-  const [model, setModel] = useState(state.settings.geminiModel || DEFAULT_GEMINI_MODEL)
+  const [model, setModel] = useState(normalizeGeminiModel(state.settings.geminiModel || DEFAULT_GEMINI_MODEL))
   const [showKey, setShowKey] = useState(false)
   const [includeApiKeyInExport, setIncludeApiKeyInExport] = useState(false)
 
@@ -268,9 +273,11 @@ export function SettingsModal({
                   }}
                   className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none focus:border-emerald-400 focus:bg-white"
                 >
-                  <option value="gemini-2.5-flash">gemini-2.5-flash（推奨）</option>
-                  <option value="gemini-2.0-flash">gemini-2.0-flash</option>
-                  <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+                  {GEMINI_MODEL_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
                 <button
                   id="test-api-connection-btn"

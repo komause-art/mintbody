@@ -109,8 +109,20 @@ describe('7-day rolling average & backup validation (Requirements #1 & #6)', () 
     expect(restored.ok).toBe(true)
     if (restored.ok) {
       expect(restored.state.settings.geminiApiKey).toBe('LOCAL_EXISTING_KEY')
+      expect(restored.state.settings.geminiModel).toBe('gemini-3.5-flash-lite')
       expect(restored.recordCount).toBe(Object.keys(sample.records).length)
       expect(restored.favoriteCount).toBe(sample.favorites.length)
+    }
+  })
+
+  it('auto-migrates deprecated gemini-2.5-flash stored in JSON backup', () => {
+    const sample = createSampleState('2026-12-27')
+    const raw = JSON.parse(buildExportPayload(sample, false))
+    raw.settings.geminiModel = 'gemini-2.5-flash'
+    const restored = validateAndNormalizeState(raw)
+    expect(restored.ok).toBe(true)
+    if (restored.ok) {
+      expect(restored.state.settings.geminiModel).toBe('gemini-3.5-flash-lite')
     }
   })
 })

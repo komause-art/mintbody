@@ -10,7 +10,7 @@ import type {
   UserProfile,
 } from '../types'
 import { addDays, getTodayKey, isValidDateKey } from './dates'
-import { DEFAULT_GEMINI_MODEL } from './gemini'
+import { DEFAULT_GEMINI_MODEL, normalizeGeminiModel } from './gemini'
 
 export const STORAGE_KEY = 'mintbody_v2_state'
 
@@ -386,10 +386,11 @@ export function validateAndNormalizeState(
   const importedKey = typeof rawSettings.geminiApiKey === 'string' ? rawSettings.geminiApiKey : ''
   const settings = {
     geminiApiKey: importedKey || fallbackSettings?.geminiApiKey || '',
-    geminiModel:
+    geminiModel: normalizeGeminiModel(
       typeof rawSettings.geminiModel === 'string' && rawSettings.geminiModel.trim()
         ? rawSettings.geminiModel.trim()
         : fallbackSettings?.geminiModel || DEFAULT_GEMINI_MODEL,
+    ),
   }
 
   return {
