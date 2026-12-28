@@ -8,13 +8,14 @@ import {
   Footprints,
   Plus,
   Scale,
-  Sparkles,
 } from 'lucide-react'
 import { CONDITION_LEVELS, CONDITION_TAGS } from '../types'
 import type { ConditionTag, DailyRecord, UserProfile } from '../types'
 import { formatFullDateJP, formatShortDate, getTodayKey } from '../lib/dates'
-import { buildExerciseRecommendation, calculateMetabolicSummary } from '../lib/metabolism'
+import { buildExerciseRecommendation, calculateExerciseKcal, calculateMetabolicSummary } from '../lib/metabolism'
 import { DateNavigator } from './DateNavigator'
+
+const DAILY_WALK_MINUTES = 30
 
 interface HomeTabProps {
   selectedDate: string
@@ -31,6 +32,8 @@ interface HomeTabProps {
   onQuickAddExercise: (name: string, minutes: number, kcal: number) => void
   onAutoAdjustTargetDate: (newTargetDate: string, newTargetIntake: number) => void
   onGoToLog: () => void
+  isSampleData?: boolean
+  onOpenSettings: () => void
 }
 
 export function HomeTab({
@@ -44,6 +47,8 @@ export function HomeTab({
   onQuickAddExercise,
   onAutoAdjustTargetDate,
   onGoToLog,
+  isSampleData,
+  onOpenSettings,
 }: HomeTabProps) {
   const [weightInput, setWeightInput] = useState(record.weight !== undefined ? String(record.weight) : '')
   const [noteInput, setNoteInput] = useState(record.conditionNote ?? '')
@@ -53,20 +58,26 @@ export function HomeTab({
   const intakeKcal = Math.round(record.meals.reduce((s, m) => s + m.kcal, 0))
   const exerciseKcal = Math.round(record.exercises.reduce((s, e) => s + e.kcal, 0))
   const netKcal = intakeKcal - exerciseKcal
-  const remainingBudget = summary.targetIntakeKcal - netKcal
-  const overageKcal = Math.max(0, netKcal - summary.targetIntakeKcal)
+  // The goal shown to the user never goes below BMR.
+  const goalIntake = Math.max(summary.bmr, summary.targetIntakeKcal)
+  const remainingBudget = goalIntake - netKcal
+  const overageKcal = Math.max(0, netKcal - goalIntake)
+
+  // Daily exercise goal; step guide follows the MHLW 2023 physical activity guide.
+  const exerciseMinutes = record.exercises.reduce((s, e) => s + e.minutes, 0)
+  const walkKcal = calculateExerciseKcal(3.5, summary.effectiveWeight.weight, DAILY_WALK_MINUTES)
+  const stepGuide = profile.age >= 65 ? '6,000' : '8,000'
 
   const protein = Math.round(record.meals.reduce((s, m) => s + m.protein, 0) * 10) / 10
   const fat = Math.round(record.meals.reduce((s, m) => s + m.fat, 0) * 10) / 10
   const carbs = Math.round(record.meals.reduce((s, m) => s + m.carbs, 0) * 10) / 10
 
   // Rough macro guidance proportional to target intake
-  const safeTargetForMacros = Math.max(summary.bmr, summary.targetIntakeKcal)
   const proteinGoal = Math.round(summary.effectiveWeight.weight * 1.3)
-  const fatGoal = Math.round((safeTargetForMacros * 0.25) / 9)
-  const carbsGoal = Math.max(80, Math.round((safeTargetForMacros - proteinGoal * 4 - fatGoal * 9) / 4))
+  const fatGoal = Math.round((goalIntake * 0.25) / 9)
+  const carbsGoal = Math.max(80, Math.round((goalIntake - proteinGoal * 4 - fatGoal * 9) / 4))
 
-  const progressRatio = summary.targetIntakeKcal > 0 ? Math.min(1.25, Math.max(0, netKcal / summary.targetIntakeKcal)) : 0
+  const progressRatio = goalIntake > 0 ? Math.min(1.25, Math.max(0, netKcal / goalIntake)) : 0
   const ringRadius = 56
   const ringCircumference = 2 * Math.PI * ringRadius
   const ringOffset = ringCircumference * (1 - Math.min(1, progressRatio))
@@ -143,7 +154,7 @@ export function HomeTab({
                       <strong className="font-bold">{summary.targetIntakeKcal.toLocaleString()} kcal</strong>{' '}
                       が基礎代謝{' '}
                       <strong className="font-bold">{summary.bmr.toLocaleString()} kcal</strong>{' '}
-                      より低くなります。筋肉や体調を守るため、無理のないペースに調整しましょう。
+                      より低くなります。下の目標は基礎代謝の値にしています。
                     </>
                   )}
                 </p>
@@ -166,6 +177,59 @@ export function HomeTab({
           </div>
         </section>
       )}
+
+      {isSampleData && (
+        <section id="setup-card" className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
+          <h2 className="text-sm font-bold text-emerald-950">いまの数値はデモ用です</h2>
+          <p className="mt-1 text-xs leading-relaxed text-emerald-900">
+            性別・年齢・身長・体重・目標を入力すると、あなた向けの目標になります。
+          </p>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="mt-2.5 w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white"
+          >
+            自分の情報を入力する
+          </button>
+        </section>
+      )}
+
+      <section className="app-card p-4" aria-label="1日の目標">
+        <h2 className="text-sm font-bold text-slate-900">1日の目標</h2>
+        <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+          <div id="goal-intake" className="rounded-xl bg-[#f5faf7] p-3">
+            <p className="text-[11px] font-medium text-slate-500">食べる量</p>
+            <p className="text-xl font-bold text-slate-900 tabular-nums">
+              {goalIntake.toLocaleString()}
+              <span className="ml-0.5 text-xs font-medium text-slate-500">kcal</span>
+            </p>
+            <p className="text-[11px] text-slate-500 tabular-nums">食べた分 {intakeKcal.toLocaleString()} kcal</p>
+          </div>
+          <div id="goal-exercise" className="rounded-xl bg-[#f5faf7] p-3">
+            <p className="text-[11px] font-medium text-slate-500">運動</p>
+            <p className="text-xl font-bold text-slate-900 tabular-nums">
+              {DAILY_WALK_MINUTES}
+              <span className="ml-0.5 text-xs font-medium text-slate-500">分歩く</span>
+            </p>
+            <p className="text-[11px] text-slate-500 tabular-nums">
+              {exerciseMinutes >= DAILY_WALK_MINUTES ? `達成（${exerciseMinutes}分）` : `記録 ${exerciseMinutes}分`}
+              ・約{walkKcal}kcal
+            </p>
+          </div>
+        </div>
+        {exerciseMinutes < DAILY_WALK_MINUTES && (
+          <button
+            type="button"
+            onClick={() => onQuickAddExercise('ウォーキング', DAILY_WALK_MINUTES, walkKcal)}
+            className="mt-2.5 w-full rounded-xl border border-emerald-300 py-2 text-xs font-semibold text-emerald-800"
+          >
+            {DAILY_WALK_MINUTES}分歩いたら記録する
+          </button>
+        )}
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+          食べる量は体格と目標日から計算（基礎代謝より下げません）。ふだんの生活を含め1日約{stepGuide}歩も目安です。
+        </p>
+      </section>
 
       {/* Daily Energy Balance Hero Card */}
       <section className="app-card p-5" aria-label="今日のエネルギーバランス">
@@ -225,7 +289,7 @@ export function HomeTab({
                 {netKcal.toLocaleString()}
               </span>
               <span className="text-[11px] font-medium text-slate-400 tabular-nums">
-                / {summary.targetIntakeKcal.toLocaleString()} kcal
+                / {goalIntake.toLocaleString()} kcal
               </span>
             </div>
           </div>
@@ -242,12 +306,6 @@ export function HomeTab({
               <span className="text-xs font-medium text-slate-500">運動消費</span>
               <span className="font-semibold text-emerald-700 tabular-nums">
                 -{exerciseKcal.toLocaleString()} <span className="text-[11px] font-normal text-slate-400">kcal</span>
-              </span>
-            </div>
-            <div className="flex items-center justify-between rounded-xl bg-[#f5faf7] px-3 py-2">
-              <span className="text-xs font-medium text-slate-500">目標摂取</span>
-              <span className="font-semibold text-slate-800 tabular-nums">
-                {summary.targetIntakeKcal.toLocaleString()} <span className="text-[11px] font-normal text-slate-400">kcal</span>
               </span>
             </div>
           </div>
@@ -280,41 +338,28 @@ export function HomeTab({
         </div>
       </section>
 
-      {/* Requirement #8: Realistic Exercise Suggestion */}
+      {/* Requirement #8: Realistic Exercise Suggestion (only when over the goal) */}
+      {exerciseRec.mode !== 'achieved' && (
       <section
         id="exercise-recommendation-card"
         aria-label="おすすめの調整アクション"
         className={`rounded-2xl border p-4 ${
-          exerciseRec.mode === 'achieved'
-            ? 'border-emerald-200 bg-emerald-50/60'
-            : exerciseRec.mode === 'split'
+          exerciseRec.mode === 'split'
               ? 'border-teal-200 bg-teal-50/55'
               : 'border-[#e3ede7] bg-white'
         }`}
       >
         <div className="flex items-start gap-3">
           <div
-            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-              exerciseRec.mode === 'achieved'
-                ? 'bg-emerald-100 text-emerald-700'
-                : 'bg-emerald-600 text-white'
-            }`}
+            className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white"
           >
-            {exerciseRec.mode === 'achieved' ? (
-              <Sparkles className="h-4 w-4" />
-            ) : (
-              <Footprints className="h-4 w-4" />
-            )}
+            <Footprints className="h-4 w-4" />
           </div>
           <div className="min-w-0 flex-1 space-y-2">
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-semibold text-emerald-700">
-                  {exerciseRec.mode === 'split'
-                    ? '現実的な運動＋食事調整'
-                    : exerciseRec.mode === 'single'
-                      ? 'おすすめの運動'
-                      : 'コンディション維持'}
+                  {exerciseRec.mode === 'split' ? '食べすぎた分：運動＋食事で調整' : '食べすぎた分の調整'}
                 </span>
                 {exerciseRec.mode === 'split' && (
                   <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-teal-200 tabular-nums">
@@ -328,7 +373,6 @@ export function HomeTab({
               </p>
             </div>
 
-            {exerciseRec.mode !== 'achieved' && (
               <button
                 id="log-recommended-exercise-btn"
                 type="button"
@@ -345,10 +389,10 @@ export function HomeTab({
                 {exerciseRec.suggestedName} {exerciseRec.suggestedMinutes}分（約
                 {exerciseRec.suggestedKcal} kcal）を記録
               </button>
-            )}
           </div>
         </div>
       </section>
+      )}
 
       {/* Weight Quick Entry */}
       <section className="app-card p-4" aria-label="体重記録">

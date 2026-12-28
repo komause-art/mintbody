@@ -9,7 +9,7 @@ import type {
   MealEntry,
   UserProfile,
 } from '../types'
-import { addDays, getTodayKey, isValidDateKey } from './dates'
+import { addDays, diffDays, getTodayKey, isValidDateKey } from './dates'
 import { DEFAULT_GEMINI_MODEL, normalizeGeminiModel } from './gemini'
 
 export const STORAGE_KEY = 'mintbody_v2_state'
@@ -184,6 +184,54 @@ export function createSampleState(todayKey = getTodayKey()): AppState {
     records,
     favorites,
     isSampleData: true,
+  }
+}
+
+// Sample entries carry hand-written timestamps (no milliseconds); real ones come from toISOString().
+const SAMPLE_STAMP = /T\d{2}:\d{2}:00Z$/
+
+/** Remove the demo records and favorites while keeping everything the user entered. */
+export function stripSampleData(state: AppState): AppState {
+  // Find the demo's first day: the record date from which its weights line up best.
+  const reference = Object.values(createSampleState('2000-01-21').records)
+  let start = ''
+  let best = 0
+  for (const key of Object.keys(state.records)) {
+    const score = reference.filter((r, i) => state.records[addDays(key, i)]?.weight === r.weight).length
+    if (score > best) {
+      best = score
+      start = key
+    }
+  }
+
+  const records: Record<string, DailyRecord> = {}
+  for (const [date, rec] of Object.entries(state.records)) {
+    const demo = start ? reference[diffDays(start, date)] : undefined
+    const sameTags = demo && rec.conditionTags.join() === demo.conditionTags.join()
+    const next: DailyRecord = {
+      date,
+      weight: demo && rec.weight === demo.weight ? undefined : rec.weight,
+      meals: rec.meals.filter((m) => !SAMPLE_STAMP.test(m.createdAt)),
+      exercises: rec.exercises.filter((e) => !SAMPLE_STAMP.test(e.createdAt)),
+      conditionScore: demo && rec.conditionScore === demo.conditionScore ? undefined : rec.conditionScore,
+      conditionTags: sameTags ? [] : rec.conditionTags,
+      conditionNote: demo && rec.conditionNote === demo.conditionNote ? undefined : rec.conditionNote,
+    }
+    const hasData =
+      next.weight !== undefined ||
+      next.meals.length > 0 ||
+      next.exercises.length > 0 ||
+      next.conditionScore !== undefined ||
+      next.conditionTags.length > 0 ||
+      Boolean(next.conditionNote)
+    if (hasData) records[date] = next
+  }
+
+  return {
+    ...state,
+    records,
+    favorites: state.favorites.filter((f) => !SAMPLE_STAMP.test(f.createdAt)),
+    isSampleData: false,
   }
 }
 

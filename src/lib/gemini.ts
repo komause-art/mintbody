@@ -89,110 +89,66 @@ export async function resizeImageToJpeg(
   }
 }
 
-export interface SafeJsonParseResult {
-  ok: true
-  data: ParsedMealSuggestion
-}
-
-export interface SafeJsonParseFailure {
-  ok: false
-  error: string
-  rawSnippet: string
-}
+export type ParseMealsResult =
+  | { ok: true; meals: ParsedMealSuggestion[]; skipped: string[] }
+  | { ok: false; error: string; rawSnippet: string }
 
 /**
- * Strip Markdown code blocks (```json ... ```) and stray surrounding text,
- * then safely parse JSON into a normalized meal suggestion.
+ * Parse the AI reply ({"meals":[...]}, a bare array, or one object) into meal items.
+ * Items that cannot be read are reported in `skipped` instead of being dropped silently.
  */
-export function parseGeminiMealJson(rawText: string): SafeJsonParseResult | SafeJsonParseFailure {
+export function parseGeminiMealsJson(rawText: string): ParseMealsResult {
   const snippet = (rawText ?? '').trim().slice(0, 220)
   if (!rawText || !rawText.trim()) {
-    return {
-      ok: false,
-      error: 'AIからの応答が空でした。手動入力でそのまま登録できます。',
-      rawSnippet: '(空のレスポンス)',
-    }
+    return { ok: false, error: 'AIからの応答が空でした。手動入力でそのまま登録できます。', rawSnippet: '(空のレスポンス)' }
   }
 
-  // Step 1: Remove ```json ... ``` or ``` ... ``` markdown code fences
-  const fencedStripped = rawText
-    .replace(/```(?:json)?\s*/gi, '')
-    .replace(/```/g, '')
-    .trim()
-
-  const candidates: string[] = [fencedStripped]
-
-  // Step 2: Fallback extraction of first JSON object {...} in text
-  const objectMatch = fencedStripped.match(/\{[\s\S]*\}/)
-  if (objectMatch && objectMatch[0] !== fencedStripped) {
-    candidates.push(objectMatch[0])
-  }
-
-  // Step 3: Fallback if model returned an array [{...}]
-  const arrayMatch = fencedStripped.match(/\[[\s\S]*\]/)
-  if (arrayMatch) {
-    candidates.push(arrayMatch[0])
-  }
+  const stripped = rawText.replace(/```(?:json)?\s*/gi, '').replace(/```/g, '').trim()
+  // Try the whole text first, then the widest {...} and [...] inside surrounding prose.
+  const candidates = [stripped, stripped.match(/\{[\s\S]*\}/)?.[0], stripped.match(/\[[\s\S]*\]/)?.[0]]
 
   let parsed: unknown
-  let lastError: unknown
-
   for (const candidate of candidates) {
+    if (!candidate) continue
     try {
       parsed = JSON.parse(candidate)
       break
-    } catch (err) {
-      lastError = err
+    } catch {
+      // try the next candidate
     }
   }
-
   if (parsed === undefined) {
-    return {
-      ok: false,
-      error: `AI応答のJSON解析に失敗しました（${lastError instanceof Error ? lastError.message : '形式エラー'}）。下の生テキストを参考に手動入力できます。`,
-      rawSnippet: snippet,
-    }
+    return { ok: false, error: 'AI応答の解析に失敗しました。もう一度お試しください。', rawSnippet: snippet }
   }
 
-  const obj = Array.isArray(parsed) ? parsed[0] : parsed
-  if (!obj || typeof obj !== 'object') {
-    return {
-      ok: false,
-      error: 'AI応答が想定したJSONオブジェクト形式ではありませんでした。手動入力で登録できます。',
-      rawSnippet: snippet,
+  const wrapped = (parsed as { meals?: unknown } | null)?.meals
+  const items: unknown[] = Array.isArray(wrapped) ? wrapped : Array.isArray(parsed) ? parsed : [parsed]
+
+  const meals: ParsedMealSuggestion[] = []
+  const skipped: string[] = []
+  for (const item of items) {
+    const record = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+    const name = typeof record.name === 'string' ? record.name.trim() : ''
+    const rawKcal = record.kcal ?? record.calories
+    const hasKcal = /\d/.test(String(rawKcal ?? ''))
+    if (!name || !hasKcal) {
+      skipped.push(name || '（名称不明）')
+      continue
     }
-  }
-
-  const record = obj as Record<string, unknown>
-  const name = typeof record.name === 'string' && record.name.trim() ? record.name.trim() : ''
-  const kcal = toSafeNumber(record.kcal ?? record.calories)
-  const protein = toSafeNumber(record.protein ?? record.p)
-  const fat = toSafeNumber(record.fat ?? record.f)
-  const carbs = toSafeNumber(record.carbs ?? record.carbohydrates ?? record.c)
-
-  if (!name || kcal <= 0) {
-    return {
-      ok: false,
-      error: 'AI応答から料理名またはカロリーを正しく読み取れませんでした。手動入力で調整してください。',
-      rawSnippet: snippet,
-    }
-  }
-
-  const category = normalizeCategory(record.category)
-  const note = typeof record.note === 'string' ? record.note.trim() : undefined
-
-  return {
-    ok: true,
-    data: {
+    meals.push({
       name,
-      kcal: Math.round(kcal),
-      protein: round1(protein),
-      fat: round1(fat),
-      carbs: round1(carbs),
-      category,
-      note,
-    },
+      kcal: Math.round(toSafeNumber(rawKcal)),
+      protein: round1(toSafeNumber(record.protein ?? record.p)),
+      fat: round1(toSafeNumber(record.fat ?? record.f)),
+      carbs: round1(toSafeNumber(record.carbs ?? record.carbohydrates ?? record.c)),
+      category: normalizeCategory(record.category),
+    })
   }
+
+  if (meals.length === 0) {
+    return { ok: false, error: 'AI応答から食事を読み取れませんでした。言い方を変えてお試しください。', rawSnippet: snippet }
+  }
+  return { ok: true, meals, skipped }
 }
 
 function toSafeNumber(value: unknown): number {
@@ -288,7 +244,8 @@ export async function testGeminiConnection(
 
 export interface AnalyzeMealResponse {
   ok: true
-  suggestion: ParsedMealSuggestion
+  meals: ParsedMealSuggestion[]
+  skipped: string[]
 }
 
 export interface AnalyzeMealError {
@@ -321,10 +278,13 @@ export async function analyzeMealWithGemini(params: {
   }
 
   const prompt = [
-    'あなたは日本の管理栄養士です。入力された食事テキストや写真から、おおよその栄養価を推定してください。',
-    '必ず次のJSONオブジェクト形式のみを出力し、説明文やMarkdown装飾は付けないでください。',
-    '{"name":"料理名（簡潔に）","kcal":整数,"protein":数値,"fat":数値,"carbs":数値,"note":"推定のポイントを1文"}',
-    params.description.trim() ? `補足メモ: ${params.description.trim()}` : '写真に写っている食事を解析してください。',
+    'あなたは日本の管理栄養士です。入力された食事の文章や写真から、おおよその栄養価を推定してください。',
+    '文章は音声の文字起こしのことがあり、朝・昼・夕・間食がまとめて話されます。明らかな誤変換は文脈から補ってください。',
+    '食べたり飲んだりしたものは一つも省略せず、品目ごとに分けて、量の指定があれば反映してください。同じ品目でも食事の区分が違えば別々にします。',
+    'categoryは breakfast / lunch / dinner / snack のいずれかです。文中の言葉（朝、昼、夜、おやつ等）で判断し、手がかりがない場合はcategoryを省いてください。',
+    '必ず次のJSON形式のみを出力してください。',
+    '{"meals":[{"name":"料理名と量","category":"breakfast","kcal":整数,"protein":数値,"fat":数値,"carbs":数値}]}',
+    params.description.trim() ? `食事の内容: ${params.description.trim()}` : '写真に写っている食事を解析してください。',
   ].join('\n')
 
   const parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }> = [
@@ -378,7 +338,11 @@ export async function analyzeMealWithGemini(params: {
         ?.map((p: { text?: string }) => p.text ?? '')
         .join('\n') ?? ''
 
-    const parsed = parseGeminiMealJson(rawText)
+    if (data?.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
+      return { ok: false, error: '内容が長く、解析が途中で切れました。朝・昼・夜に分けてお試しください。' }
+    }
+
+    const parsed = parseGeminiMealsJson(rawText)
     if (!parsed.ok) {
       return {
         ok: false,
@@ -387,7 +351,7 @@ export async function analyzeMealWithGemini(params: {
       }
     }
 
-    return { ok: true, suggestion: parsed.data }
+    return { ok: true, meals: parsed.meals, skipped: parsed.skipped }
   } catch (err) {
     return {
       ok: false,
