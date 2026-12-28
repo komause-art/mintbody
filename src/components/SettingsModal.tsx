@@ -23,13 +23,14 @@ import {
 } from '../lib/gemini'
 import type { ConnectionTestResult } from '../lib/gemini'
 import { calculateMetabolicSummary } from '../lib/metabolism'
-import { downloadJsonBackup, validateAndNormalizeState } from '../lib/storage'
+import { createBlankState, downloadJsonBackup, validateAndNormalizeState } from '../lib/storage'
 
 interface SettingsModalProps {
   open: boolean
   onClose: () => void
   state: AppState
   onSaveProfileAndSettings: (profile: UserProfile, settings: AppState['settings']) => void
+  onStartOwnData: (profile: UserProfile, settings: AppState['settings']) => void
   onImportState: (nextState: AppState, summaryText: string) => void
   onResetBlank: () => void
   onLoadSample: () => void
@@ -41,12 +42,17 @@ export function SettingsModal({
   onClose,
   state,
   onSaveProfileAndSettings,
+  onStartOwnData,
   onImportState,
   onResetBlank,
   onLoadSample,
   notify,
 }: SettingsModalProps) {
-  const [profile, setProfile] = useState<UserProfile>(state.profile)
+  // In demo mode start from a blank profile dated today, not the demo person's plan.
+  const [initialProfile] = useState<UserProfile>(() =>
+    state.isSampleData ? createBlankState().profile : state.profile,
+  )
+  const [profile, setProfile] = useState<UserProfile>(initialProfile)
   const [apiKey, setApiKey] = useState(state.settings.geminiApiKey)
   const [model, setModel] = useState(normalizeGeminiModel(state.settings.geminiModel || DEFAULT_GEMINI_MODEL))
   const [showKey, setShowKey] = useState(false)
@@ -131,10 +137,18 @@ export function SettingsModal({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
-    onSaveProfileAndSettings(profile, {
+    const settings = {
       geminiApiKey: apiKey.trim(),
       geminiModel: model.trim() || DEFAULT_GEMINI_MODEL,
-    })
+    }
+    const profileChanged = JSON.stringify(profile) !== JSON.stringify(initialProfile)
+    if (state.isSampleData && profileChanged) {
+      if (!window.confirm('デモの記録を消して、この内容で始めます。自分で追加した食事・運動は残ります。よろしいですか？')) return
+      onStartOwnData(profile, settings)
+    } else {
+      // Saving only the API key in demo mode must not replace the demo profile.
+      onSaveProfileAndSettings(state.isSampleData ? state.profile : profile, settings)
+    }
     onClose()
   }
 
@@ -374,7 +388,7 @@ export function SettingsModal({
                     className="input-base tabular-nums"
                   />
                 </Field>
-                <Field label="開始時体重 (kg)">
+                <Field label="開始時の体重 (kg)">
                   <input
                     type="number"
                     step="0.1"

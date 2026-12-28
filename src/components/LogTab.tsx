@@ -20,6 +20,7 @@ import type {
   FavoriteMeal,
   MealCategory,
   MealEntry,
+  ParsedMealSuggestion,
   UserProfile,
 } from '../types'
 import { addDays, formatShortDate } from '../lib/dates'
@@ -110,7 +111,8 @@ export function LogTab({
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const analyzingLockRef = useRef(false)
   const [aiError, setAiError] = useState<{ message: string; rawSnippet?: string } | null>(null)
-  const [aiAppliedNote, setAiAppliedNote] = useState<string | null>(null)
+  const [aiResults, setAiResults] = useState<(ParsedMealSuggestion & { category: MealCategory })[]>([])
+  const [aiSkipped, setAiSkipped] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Manual meal form state
@@ -139,7 +141,6 @@ export function LogTab({
     setMealC('')
     setMealSource('manual')
     setAlsoFavorite(false)
-    setAiAppliedNote(null)
   }
 
   const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -164,7 +165,8 @@ export function LogTab({
     analyzingLockRef.current = true
     setIsAnalyzing(true)
     setAiError(null)
-    setAiAppliedNote(null)
+    setAiResults([])
+    setAiSkipped([])
 
     try {
       const result = await analyzeMealWithGemini({
@@ -179,21 +181,33 @@ export function LogTab({
         return
       }
 
-      const s = result.suggestion
-      setMealName(s.name)
-      setMealKcal(String(s.kcal))
-      setMealP(String(s.protein))
-      setMealF(String(s.fat))
-      setMealC(String(s.carbs))
-      if (s.category) setMealCategory(s.category)
-      setMealSource('ai')
-      setEditingMealId(null)
-      setAiAppliedNote(s.note || 'AI推定を下の手動入力フォームに反映しました。必要なら調整して追加してください。')
-      notify('AI解析結果をフォームに入力しました', 'success')
+      const fallback = guessMealCategory()
+      setAiResults(result.meals.map((m) => ({ ...m, category: m.category ?? fallback })))
+      setAiSkipped(result.skipped)
+      notify(`${result.meals.length}品を読み取りました。確認して追加してください`, 'success')
     } finally {
       analyzingLockRef.current = false
       setIsAnalyzing(false)
     }
+  }
+
+  const handleAddAiResults = () => {
+    for (const m of aiResults) {
+      onAddMeal({
+        name: m.name,
+        kcal: m.kcal,
+        protein: m.protein,
+        fat: m.fat,
+        carbs: m.carbs,
+        category: m.category,
+        source: 'ai',
+      })
+    }
+    notify(`${aiResults.length}品を記録しました`, 'success')
+    setAiResults([])
+    setAiSkipped([])
+    setAiText('')
+    setAiImage(null)
   }
 
   const handleMealSubmit = (e: React.FormEvent) => {
@@ -222,8 +236,6 @@ export function LogTab({
         { name, kcal, protein, fat, carbs, category: mealCategory, source: mealSource },
         alsoFavorite,
       )
-      setAiText('')
-      setAiImage(null)
       notify(alsoFavorite ? '食事とお気に入りに登録しました' : '食事を記録しました', 'success')
     }
     resetMealForm()
@@ -240,7 +252,6 @@ export function LogTab({
     setMealCategory(meal.category)
     setMealSource(meal.source)
     setAlsoFavorite(false)
-    setAiAppliedNote(null)
     document.getElementById('manual-meal-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
@@ -419,8 +430,8 @@ export function LogTab({
             <div className="space-y-2.5">
               <textarea
                 id="ai-meal-input"
-                rows={2}
-                placeholder="例：コンビニのサラダチキン、塩おにぎり1個、わかめスープ"
+                rows={4}
+                placeholder="例：朝はトーストと牛乳、昼はラーメン、夜はご飯1杯と焼き魚と味噌汁"
                 value={aiText}
                 onChange={(e) => setAiText(e.target.value)}
                 disabled={isAnalyzing}
@@ -487,7 +498,7 @@ export function LogTab({
                   ) : (
                     <>
                       <Sparkles className="h-3.5 w-3.5" />
-                      AIで解析して下に入力
+                      AIで解析する
                     </>
                   )}
                 </button>
@@ -513,9 +524,58 @@ export function LogTab({
               </div>
             )}
 
-            {aiAppliedNote && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-                {aiAppliedNote}
+            {aiSkipped.length > 0 && (
+              <p role="alert" className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                読み取れなかった項目：{aiSkipped.join('、')}（下の手動登録で追加してください）
+              </p>
+            )}
+
+            {aiResults.length > 0 && (
+              <div id="ai-results" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                <p className="text-xs font-semibold text-emerald-900">
+                  読み取り結果（推定値）。抜けや区分の違いがないか確認してください
+                </p>
+                <ul className="divide-y divide-emerald-100">
+                  {aiResults.map((m, i) => (
+                    <li key={i} className="flex items-center gap-2 py-2">
+                      <select
+                        aria-label={`${m.name}の食事区分`}
+                        value={m.category}
+                        onChange={(e) =>
+                          setAiResults((list) =>
+                            list.map((x, j) => (j === i ? { ...x, category: e.target.value as MealCategory } : x)),
+                          )
+                        }
+                        className="shrink-0 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs"
+                      >
+                        {MEAL_CATEGORIES.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="min-w-0 flex-1 text-xs text-slate-800">{m.name}</span>
+                      <span className="shrink-0 text-xs font-semibold tabular-nums">{m.kcal} kcal</span>
+                      <button
+                        type="button"
+                        onClick={() => setAiResults((list) => list.filter((_, j) => j !== i))}
+                        aria-label={`${m.name}を除く`}
+                        className="rounded-lg p-1 text-slate-400 hover:text-rose-500"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  id="ai-add-all-btn"
+                  type="button"
+                  onClick={handleAddAiResults}
+                  className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  {formatShortDate(selectedDate)}に{aiResults.length}品（合計{' '}
+                  {aiResults.reduce((s, m) => s + m.kcal, 0).toLocaleString()} kcal）を追加
+                </button>
               </div>
             )}
           </section>

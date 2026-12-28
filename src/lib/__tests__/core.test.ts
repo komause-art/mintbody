@@ -1,44 +1,51 @@
 import { describe, expect, it } from 'vitest'
-import { parseGeminiMealJson } from '../gemini'
+import { parseGeminiMealsJson } from '../gemini'
 import {
   buildExerciseRecommendation,
   calculateMetabolicSummary,
   getEffectiveWeight,
 } from '../metabolism'
 import { buildRoadmapSeries } from '../roadmap'
-import { buildExportPayload, createSampleState, validateAndNormalizeState } from '../storage'
+import { buildExportPayload, createSampleState, stripSampleData, validateAndNormalizeState } from '../storage'
 
-describe('parseGeminiMealJson (Requirement #2)', () => {
-  it('strips ```json markdown fences and parses safely', () => {
-    const raw = '解析結果です:\n```json\n{"name":"鶏むね丼","kcal":520,"protein":38.5,"fat":11,"carbs":62}\n```\nよろしくお願いします。'
-    const res = parseGeminiMealJson(raw)
+describe('parseGeminiMealsJson (Requirement #2)', () => {
+  it('keeps every item with its meal category', () => {
+    const raw = '```json\n{"meals":[{"name":"トースト","category":"breakfast","kcal":200},{"name":"ラーメン","category":"昼食","kcal":"約500kcal"},{"name":"お茶","category":"dinner","kcal":0},{"name":"不明な品"}]}\n```'
+    const res = parseGeminiMealsJson(raw)
     expect(res.ok).toBe(true)
     if (res.ok) {
-      expect(res.data.name).toBe('鶏むね丼')
-      expect(res.data.kcal).toBe(520)
-      expect(res.data.protein).toBe(38.5)
-      expect(res.data.fat).toBe(11)
-      expect(res.data.carbs).toBe(62)
+      expect(res.meals.map((m) => [m.category, m.kcal])).toEqual([['breakfast', 200], ['lunch', 500], ['dinner', 0]])
+      expect(res.skipped).toEqual(['不明な品'])
     }
+  })
+
+  it('accepts a single object or a bare array', () => {
+    const one = parseGeminiMealsJson('{"name":"丼","kcal":520,"protein":"38.5g"}')
+    expect(one.ok && one.meals[0].protein).toBe(38.5)
+    const many = parseGeminiMealsJson('[{"name":"a","kcal":1},{"name":"b","kcal":2}]')
+    expect(many.ok && many.meals.length).toBe(2)
   })
 
   it('returns raw snippet on malformed output without throwing', () => {
-    const raw = '申し訳ありません、画像が不鮮明でカロリーを特定できませんでした。'
-    const res = parseGeminiMealJson(raw)
+    const res = parseGeminiMealsJson('画像が不鮮明で特定できませんでした。')
     expect(res.ok).toBe(false)
-    if (!res.ok) {
-      expect(res.rawSnippet).toContain('画像が不鮮明')
-    }
+    if (!res.ok) expect(res.rawSnippet).toContain('画像が不鮮明')
   })
+})
 
-  it('handles string numeric units cleanly', () => {
-    const raw = '{"name":"サラダ","kcal":"180 kcal","protein":"8.2g","fat":"6g","carbs":"12g"}'
-    const res = parseGeminiMealJson(raw)
-    expect(res.ok).toBe(true)
-    if (res.ok) {
-      expect(res.data.kcal).toBe(180)
-      expect(res.data.protein).toBe(8.2)
-    }
+describe('leaving demo mode', () => {
+  it('removes demo data and keeps what the user entered', () => {
+    const sample = createSampleState('2026-12-27')
+    const mine = { id: 'u', name: '自分の昼食', kcal: 500, protein: 0, fat: 0, carbs: 0, category: 'lunch' as const, source: 'manual' as const, createdAt: '2026-12-28T03:00:00.123Z' }
+    sample.records['2026-12-27'].meals.push(mine)
+    sample.records['2026-12-27'].weight = 70
+    sample.records['2025-01-01'] = { date: '2025-01-01', meals: [], exercises: [], conditionTags: [], weight: 71 }
+    const next = stripSampleData(sample)
+    expect(Object.keys(next.records).sort()).toEqual(['2025-01-01', '2026-12-27'])
+    expect(next.records['2026-12-27'].meals).toEqual([mine])
+    expect(next.records['2026-12-27'].weight).toBe(70)
+    expect(next.favorites).toEqual([])
+    expect(next.isSampleData).toBe(false)
   })
 })
 
@@ -140,7 +147,7 @@ describe('regressions', () => {
   })
 
   it('does not concatenate numeric ranges from the AI', () => {
-    const res = parseGeminiMealJson('{"name":"丼","kcal":"1,200〜1,400 kcal"}')
-    expect(res.ok && res.data.kcal).toBe(1200)
+    const res = parseGeminiMealsJson('{"name":"丼","kcal":"1,200〜1,400 kcal"}')
+    expect(res.ok && res.meals[0].kcal).toBe(1200)
   })
 })

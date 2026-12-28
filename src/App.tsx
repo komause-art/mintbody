@@ -19,6 +19,7 @@ import {
   createSampleState,
   loadState,
   saveState,
+  stripSampleData,
 } from './lib/storage'
 import { BottomNav } from './components/BottomNav'
 import { HomeTab } from './components/HomeTab'
@@ -359,6 +360,14 @@ export function App() {
     [notify],
   )
 
+  const handleStartOwnData = useCallback(
+    (profile: UserProfile, settings: AppState['settings']) => {
+      setState((prev) => ({ ...stripSampleData(prev), profile, settings }))
+      notify('あなたの情報で始めました', 'success')
+    },
+    [notify],
+  )
+
   const handleImportState = useCallback(
     (nextState: AppState, summaryText: string) => {
       setState(nextState)
@@ -425,7 +434,7 @@ export function App() {
       <main className="mx-auto max-w-lg px-4 pb-28 pt-4">
         {activeTab === 'home' && (
           <HomeTab
-            key={selectedDate}
+            key={`${selectedDate}-${state.isSampleData}`}
             selectedDate={selectedDate}
             onDateChange={setSelectedDate}
             record={currentRecord}
@@ -436,6 +445,8 @@ export function App() {
             onQuickAddExercise={handleQuickAddExercise}
             onAutoAdjustTargetDate={handleAutoAdjustTargetDate}
             onGoToLog={() => setActiveTab('log')}
+            isSampleData={state.isSampleData}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
         )}
 
@@ -493,6 +504,7 @@ export function App() {
           onClose={() => setSettingsOpen(false)}
           state={state}
           onSaveProfileAndSettings={handleSaveProfileAndSettings}
+          onStartOwnData={handleStartOwnData}
           onImportState={handleImportState}
           onResetBlank={handleResetBlank}
           onLoadSample={handleLoadSample}
