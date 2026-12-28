@@ -66,6 +66,14 @@ function isSameMealAsFav(meal: { name: string; kcal: number }, fav: FavoriteMeal
   return meal.name.trim().toLowerCase() === fav.name.trim().toLowerCase() && meal.kcal === fav.kcal
 }
 
+function guessMealCategory(): MealCategory {
+  const hour = new Date().getHours()
+  if (hour >= 4 && hour < 11) return 'breakfast'
+  if (hour >= 11 && hour < 15) return 'lunch'
+  if (hour >= 17 && hour < 23) return 'dinner'
+  return 'snack'
+}
+
 export function LogTab({
   selectedDate,
   onDateChange,
@@ -112,7 +120,7 @@ export function LogTab({
   const [mealP, setMealP] = useState('')
   const [mealF, setMealF] = useState('')
   const [mealC, setMealC] = useState('')
-  const [mealCategory, setMealCategory] = useState<MealCategory>('lunch')
+  const [mealCategory, setMealCategory] = useState<MealCategory>(guessMealCategory)
   const [mealSource, setMealSource] = useState<MealEntry['source']>('manual')
   const [alsoFavorite, setAlsoFavorite] = useState(false)
 
@@ -679,7 +687,10 @@ export function LogTab({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteMeal(meal.id)}
+                          onClick={() => {
+                            if (editingMealId === meal.id) resetMealForm()
+                            onDeleteMeal(meal.id)
+                          }}
                           aria-label="食事を削除"
                           className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                         >

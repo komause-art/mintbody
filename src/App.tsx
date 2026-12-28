@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Leaf, Settings } from 'lucide-react'
 import type {
   AppState,
@@ -23,10 +23,32 @@ import {
 import { BottomNav } from './components/BottomNav'
 import { HomeTab } from './components/HomeTab'
 import { LogTab } from './components/LogTab'
-import { RoadmapTab } from './components/RoadmapTab'
 import { SettingsModal } from './components/SettingsModal'
 import { Toast } from './components/Toast'
 import type { ToastMessage } from './components/Toast'
+
+// The chart library is large, so load it only when the roadmap is opened.
+// A failed load (offline, or an old tab after a redeploy) must not blank the whole app.
+const RoadmapTab = lazy(() =>
+  import('./components/RoadmapTab')
+    .then((m) => ({ default: m.RoadmapTab }))
+    .catch(() => ({ default: RoadmapLoadError })),
+)
+
+function RoadmapLoadError() {
+  return (
+    <div className="py-10 text-center text-xs text-slate-500">
+      <p>グラフ画面を読み込めませんでした。</p>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="mt-3 rounded-xl bg-emerald-600 px-4 py-2 font-semibold text-white"
+      >
+        再読み込み
+      </button>
+    </div>
+  )
+}
 
 export function App() {
   const [state, setState] = useState<AppState>(() => loadState())
@@ -35,10 +57,6 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const toastTimerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    saveState(state)
-  }, [state])
 
   useEffect(() => {
     return () => {
@@ -52,6 +70,31 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null)
     }, 2800)
+  }, [])
+
+  useEffect(() => {
+    if (!saveState(state)) {
+      notify('保存できませんでした。設定からJSONバックアップを保存してください', 'error')
+    }
+  }, [state, notify])
+
+  // When the app stays open past midnight, move "today" forward so new entries
+  // are not recorded on the previous day.
+  const todayRef = useRef(getTodayKey())
+  useEffect(() => {
+    const syncToday = () => {
+      const today = getTodayKey()
+      const previous = todayRef.current
+      if (today === previous) return
+      todayRef.current = today
+      setSelectedDate((date) => (date === previous ? today : date))
+    }
+    document.addEventListener('visibilitychange', syncToday)
+    const timer = window.setInterval(syncToday, 60_000)
+    return () => {
+      document.removeEventListener('visibilitychange', syncToday)
+      window.clearInterval(timer)
+    }
   }, [])
 
   const currentRecord: DailyRecord = state.records[selectedDate] ?? createEmptyRecord(selectedDate)
@@ -423,14 +466,16 @@ export function App() {
         )}
 
         {activeTab === 'roadmap' && (
-          <RoadmapTab
-            records={state.records}
-            profile={state.profile}
-            onJumpToDate={(date) => {
-              setSelectedDate(date)
-              setActiveTab('home')
-            }}
-          />
+          <Suspense fallback={<p className="py-10 text-center text-xs text-slate-400">読み込み中...</p>}>
+            <RoadmapTab
+              records={state.records}
+              profile={state.profile}
+              onJumpToDate={(date) => {
+                setSelectedDate(date)
+                setActiveTab('home')
+              }}
+            />
+          </Suspense>
         )}
       </main>
 

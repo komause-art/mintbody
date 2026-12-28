@@ -198,8 +198,8 @@ export function parseGeminiMealJson(rawText: string): SafeJsonParseResult | Safe
 function toSafeNumber(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.max(0, value)
   if (typeof value === 'string') {
-    const cleaned = value.replace(/[^\d.]/g, '')
-    const num = Number.parseFloat(cleaned)
+    // Take the first number only, so "400-500" or "約400（目安500）" is not concatenated.
+    const num = Number.parseFloat(value.replace(/,/g, '').match(/\d+(\.\d+)?/)?.[0] ?? '')
     return Number.isFinite(num) ? Math.max(0, num) : 0
   }
   return 0
@@ -240,13 +240,13 @@ export async function testGeminiConnection(
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     targetModel,
-  )}:generateContent?key=${encodeURIComponent(trimmedKey)}`
+  )}:generateContent`
 
   const startedAt = performance.now()
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': trimmedKey },
       body: JSON.stringify({
         contents: [{ parts: [{ text: 'OKとだけ返答してください。' }] }],
         generationConfig: { maxOutputTokens: 64, temperature: 0 },
@@ -341,12 +341,12 @@ export async function analyzeMealWithGemini(params: {
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model,
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`
+  )}:generateContent`
 
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         contents: [{ parts }],
         generationConfig: {

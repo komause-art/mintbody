@@ -110,6 +110,14 @@ export function SettingsModal({
         return
       }
 
+      if (
+        !window.confirm(
+          `現在の記録をすべて、バックアップの内容（${validated.recordCount}日分）で置き換えます。よろしいですか？`,
+        )
+      ) {
+        return
+      }
+
       const summaryText = `${validated.recordCount}日分の記録・お気に入り${validated.favoriteCount}件を復元しました`
       setImportFeedback({ tone: 'success', text: summaryText })
       onImportState(validated.state, summaryText)
@@ -348,10 +356,9 @@ export function SettingsModal({
                     type="number"
                     min="10"
                     max="120"
-                    value={profile.age}
-                    onChange={(e) =>
-                      setProfile({ ...profile, age: Number(e.target.value) || profile.age })
-                    }
+                    required
+                    value={profile.age || ''}
+                    onChange={(e) => setProfile({ ...profile, age: Number(e.target.value) })}
                     className="input-base tabular-nums"
                   />
                 </Field>
@@ -361,13 +368,9 @@ export function SettingsModal({
                     step="0.1"
                     min="100"
                     max="230"
-                    value={profile.heightCm}
-                    onChange={(e) =>
-                      setProfile({
-                        ...profile,
-                        heightCm: Number(e.target.value) || profile.heightCm,
-                      })
-                    }
+                    required
+                    value={profile.heightCm || ''}
+                    onChange={(e) => setProfile({ ...profile, heightCm: Number(e.target.value) })}
                     className="input-base tabular-nums"
                   />
                 </Field>
@@ -377,13 +380,9 @@ export function SettingsModal({
                     step="0.1"
                     min="25"
                     max="250"
-                    value={profile.initialWeight}
-                    onChange={(e) =>
-                      setProfile({
-                        ...profile,
-                        initialWeight: Number(e.target.value) || profile.initialWeight,
-                      })
-                    }
+                    required
+                    value={profile.initialWeight || ''}
+                    onChange={(e) => setProfile({ ...profile, initialWeight: Number(e.target.value) })}
                     className="input-base tabular-nums"
                   />
                 </Field>
@@ -393,19 +392,25 @@ export function SettingsModal({
                     step="0.1"
                     min="25"
                     max="250"
-                    value={profile.targetWeight}
-                    onChange={(e) =>
-                      setProfile({
-                        ...profile,
-                        targetWeight: Number(e.target.value) || profile.targetWeight,
-                      })
-                    }
+                    required
+                    value={profile.targetWeight || ''}
+                    onChange={(e) => setProfile({ ...profile, targetWeight: Number(e.target.value) })}
+                    className="input-base tabular-nums"
+                  />
+                </Field>
+                <Field label="開始日">
+                  <input
+                    type="date"
+                    required
+                    value={profile.startDate}
+                    onChange={(e) => setProfile({ ...profile, startDate: e.target.value })}
                     className="input-base tabular-nums"
                   />
                 </Field>
                 <Field label="目標日">
                   <input
                     type="date"
+                    required
                     value={profile.targetDate}
                     onChange={(e) => setProfile({ ...profile, targetDate: e.target.value })}
                     className="input-base tabular-nums"
@@ -480,6 +485,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={() => {
+                  if (!window.confirm('すべての記録とお気に入りを削除します。元に戻せません。よろしいですか？')) return
                   onResetBlank()
                   onClose()
                 }}
@@ -491,6 +497,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={() => {
+                  if (!window.confirm('現在の記録をサンプルデータで上書きします。元に戻せません。よろしいですか？')) return
                   onLoadSample()
                   onClose()
                 }}

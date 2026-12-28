@@ -86,13 +86,19 @@ export function calculateMetabolicSummary(
   const daysRemaining = Math.max(1, rawDaysRemaining)
 
   const remainingWeightKg = round1(effectiveWeight.weight - profile.targetWeight)
-  const totalDeficitNeeded = remainingWeightKg * KCAL_PER_KG
-  const requiredDailyDeficit = Math.round(totalDeficitNeeded / daysRemaining)
+  // Goal reached: maintain at TDEE (no surplus). Target date passed: never prescribe
+  // the whole remainder in one day; hold at BMR until a new date is chosen.
+  const requiredDailyDeficit =
+    remainingWeightKg <= 0
+      ? 0
+      : isPastTargetDate
+        ? Math.max(0, tdee - bmr)
+        : Math.round((remainingWeightKg * KCAL_PER_KG) / daysRemaining)
   const targetIntakeKcal = Math.round(tdee - requiredDailyDeficit)
 
   // Safety floor is strictly BMR per requirement #7
   const safeFloorKcal = bmr
-  const isBelowBmr = remainingWeightKg > 0 && targetIntakeKcal < bmr
+  const isBelowBmr = remainingWeightKg > 0 && (isPastTargetDate || targetIntakeKcal < bmr)
 
   const maxSafeDailyDeficit = Math.max(100, tdee - bmr)
   const recommendedSafeDays =

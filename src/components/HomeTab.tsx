@@ -130,14 +130,22 @@ export function HomeTab({
             <div className="min-w-0 flex-1 space-y-2.5">
               <div>
                 <h2 className="text-sm font-bold text-amber-950">
-                  目標摂取が基礎代謝を下回っています
+                  {summary.isPastTargetDate
+                    ? '目標日を過ぎています'
+                    : '目標摂取が基礎代謝を下回っています'}
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-amber-900/90 tabular-nums">
-                  現在の目標日（{formatFullDateJP(profile.targetDate)}）では、目標摂取{' '}
-                  <strong className="font-bold">{summary.targetIntakeKcal.toLocaleString()} kcal</strong>{' '}
-                  が基礎代謝{' '}
-                  <strong className="font-bold">{summary.bmr.toLocaleString()} kcal</strong>{' '}
-                  より低くなります。筋肉や体調を守るため、無理のないペースに調整しましょう。
+                  {summary.isPastTargetDate ? (
+                    <>新しい目標日を設定しましょう。それまでは基礎代謝を目安に表示します。</>
+                  ) : (
+                    <>
+                      現在の目標日（{formatFullDateJP(profile.targetDate)}）では、目標摂取{' '}
+                      <strong className="font-bold">{summary.targetIntakeKcal.toLocaleString()} kcal</strong>{' '}
+                      が基礎代謝{' '}
+                      <strong className="font-bold">{summary.bmr.toLocaleString()} kcal</strong>{' '}
+                      より低くなります。筋肉や体調を守るため、無理のないペースに調整しましょう。
+                    </>
+                  )}
                 </p>
               </div>
               <button
