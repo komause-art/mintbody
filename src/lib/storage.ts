@@ -13,6 +13,7 @@ import { addDays, getTodayKey, isValidDateKey } from './dates'
 import { DEFAULT_GEMINI_MODEL, normalizeGeminiModel } from './gemini'
 
 export const STORAGE_KEY = 'mintbody_v2_state'
+export const BROKEN_BACKUP_KEY = 'mintbody_v2_state_broken'
 
 export function createEmptyRecord(date: string): DailyRecord {
   return {
@@ -212,27 +213,34 @@ export function createBlankState(currentProfile?: UserProfile, currentSettings?:
 }
 
 export function loadState(): AppState {
+  let raw: string | null = null
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      return createSampleState()
+    raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const validated = validateAndNormalizeState(JSON.parse(raw))
+      if (validated.ok) return validated.state
     }
-    const parsed = JSON.parse(raw)
-    const validated = validateAndNormalizeState(parsed)
-    if (!validated.ok) {
-      return createSampleState()
-    }
-    return validated.state
   } catch {
-    return createSampleState()
+    // fall through: unreadable data is preserved below
   }
+  // The app saves right after loading, so keep unreadable data before it is overwritten.
+  if (raw) {
+    try {
+      localStorage.setItem(BROKEN_BACKUP_KEY, raw)
+    } catch {
+      // storage full or disabled
+    }
+  }
+  return createSampleState()
 }
 
-export function saveState(state: AppState): void {
+/** Returns false when the data could not be persisted (quota / storage disabled). */
+export function saveState(state: AppState): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    return true
   } catch {
-    // quota exceeded or storage disabled
+    return false
   }
 }
 

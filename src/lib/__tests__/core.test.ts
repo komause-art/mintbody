@@ -126,3 +126,21 @@ describe('7-day rolling average & backup validation (Requirements #1 & #6)', () 
     }
   })
 })
+
+describe('regressions', () => {
+  it('does not prescribe a surplus or a negative intake after the target date', () => {
+    const sample = createSampleState('2026-12-27')
+    const late = { ...sample.profile, targetDate: '2026-12-01' }
+    const behind = calculateMetabolicSummary(sample.records, late, '2026-12-27')
+    expect(behind.targetIntakeKcal).toBe(behind.bmr)
+    expect(behind.isBelowBmr).toBe(true)
+
+    const reached = calculateMetabolicSummary(sample.records, { ...late, targetWeight: 70 }, '2026-12-27')
+    expect(reached.targetIntakeKcal).toBe(reached.tdee)
+  })
+
+  it('does not concatenate numeric ranges from the AI', () => {
+    const res = parseGeminiMealJson('{"name":"丼","kcal":"1,200〜1,400 kcal"}')
+    expect(res.ok && res.data.kcal).toBe(1200)
+  })
+})
