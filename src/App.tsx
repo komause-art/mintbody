@@ -24,6 +24,8 @@ import {
   downloadJsonBackup,
 } from './lib/storage'
 import { shouldRemindBackup, snoozeBackupReminder } from './lib/backup'
+import { DateNavigator } from './components/DateNavigator'
+import type { HealthLink } from './components/StepsCard'
 import { BottomNav } from './components/BottomNav'
 import { HomeTab } from './components/HomeTab'
 import { LogTab } from './components/LogTab'
@@ -66,6 +68,9 @@ export function App() {
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayKey())
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [toast, setToast] = useState<ToastMessage | null>(null)
+  const [healthLink, setHealthLink] = useState<HealthLink>('checking')
+  // ホーム上部の「朝・昼・夕・おやつ」から、記録欄の同じ時間帯を開く
+  const [slotRequest, setSlotRequest] = useState<{ category: MealCategory; date: string; id: number }>()
   const toastTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -110,8 +115,15 @@ export function App() {
   // ---- ここからAndroidアプリ版だけの処理 ----
   const syncHealth = useCallback(
     async (ask: boolean) => {
+      if (ask) setHealthLink('syncing')
       try {
-        const { days, allowed } = await readHealth(ask)
+        const { days, allowed, stepsAllowed } = await readHealth(ask)
+        // 許可画面を出している間の自動取り込みで、表示を上書きしない
+        setHealthLink((prev) => {
+          if (stepsAllowed) return !ask && prev === 'syncing' ? prev : 'linked'
+          if (ask) return 'denied'
+          return prev === 'denied' || prev === 'syncing' ? prev : 'unlinked'
+        })
         setState((prev) => {
           if (prev.isSampleData) return prev
           const records = mergeHealth(prev.records, days)
@@ -121,6 +133,7 @@ export function App() {
           notify(allowed ? '健康データを取り込みました' : '健康データの利用が許可されていません', allowed ? 'success' : 'error')
         }
       } catch (err) {
+        setHealthLink((prev) => (ask ? 'error' : prev === 'checking' ? 'unlinked' : prev))
         if (ask) notify(err instanceof Error ? err.message : '健康データを読み取れませんでした', 'error')
       }
     },
@@ -171,6 +184,12 @@ export function App() {
   }, [settingsOpen, activeTab])
 
   const currentRecord: DailyRecord = state.records[selectedDate] ?? createEmptyRecord(selectedDate)
+  const hasAnyRecord =
+    currentRecord.weight !== undefined ||
+    currentRecord.meals.length > 0 ||
+    currentRecord.exercises.length > 0 ||
+    currentRecord.conditionTags.length > 0 ||
+    currentRecord.conditionScore !== undefined
   const yesterdayKey = addDays(selectedDate, -1)
   const yesterdayRecord: DailyRecord | undefined = state.records[yesterdayKey]
 
@@ -471,49 +490,56 @@ export function App() {
   }, [notify])
 
   return (
-    <div className="min-h-dvh bg-[#f5f9f7] text-slate-800">
-      {/* Sticky Minimal Header */}
-      <header style={{ paddingTop: 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))' }} className="sticky top-0 z-20 border-b border-[#e5eee8]/90 bg-[#f5f9f7]/88 backdrop-blur-md">
-        <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
-              <Leaf className="h-4 w-4" strokeWidth={2.4} />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-bold tracking-tight text-slate-900">MintBody</span>
-                <span className="rounded-full bg-emerald-100/80 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                  v2
-                </span>
+    <div className="min-h-dvh bg-canvas text-slate-800">
+      {/* 日付と設定を1段にまとめる。左右の枠を同じ幅にして日付を中央に置く */}
+      <header style={{ paddingTop: 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))' }} className="sticky top-0 z-20 border-b border-line bg-canvas">
+        <div className="mx-auto flex h-13 max-w-lg items-center justify-between px-4">
+          {activeTab === 'home' ? (
+            <>
+              <div className="w-16">
+                {selectedDate === getTodayKey() ? (
+                  <Leaf className="h-5 w-5 text-emerald-600" strokeWidth={2.4} role="img" aria-label="MintBody" />
+                ) : (
+                  <button
+                    id="date-jump-today-btn"
+                    type="button"
+                    onClick={() => setSelectedDate(getTodayKey())}
+                    className="text-xs font-bold whitespace-nowrap text-emerald-700"
+                  >
+                    今日へ
+                  </button>
+                )}
               </div>
-              {state.isSampleData && (
-                <p className="text-xs font-medium text-emerald-700/80">
-                  デモデータ表示中（設定から初期化可）
-                </p>
-              )}
+              <DateNavigator selectedDate={selectedDate} onChange={setSelectedDate} hasRecord={hasAnyRecord} />
+            </>
+          ) : (
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Leaf className="h-5 w-5 text-emerald-600" strokeWidth={2.4} />
+              MintBody
+              {state.isSampleData && <span className="text-xs font-medium text-slate-500">デモデータ表示中</span>}
             </div>
-          </div>
+          )}
 
-          <button
-            id="open-settings-btn"
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="設定とバックアップを開く"
-            className="inline-flex h-9 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border border-[#e0eae4] bg-white px-3 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,41,31,0.03)] transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 active:scale-95"
-          >
-            <Settings className="h-4 w-4 text-emerald-600" />
-            <span>設定</span>
-          </button>
+          <div className="flex w-16 justify-end">
+            <button
+              id="open-settings-btn"
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="設定とバックアップを開く"
+              className="-mr-3 flex h-11 w-11 items-center justify-center rounded-xl text-slate-700 active:bg-slate-200"
+            >
+              <Settings className="h-5 w-5" />
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-lg px-4 pb-28 pt-4">
+      <main className="mx-auto max-w-lg px-4 pb-24 pt-3">
         {activeTab === 'home' && (
           <HomeTab
             key={`${selectedDate}-${state.isSampleData}`}
             selectedDate={selectedDate}
-            onDateChange={setSelectedDate}
             record={currentRecord}
             allRecords={state.records}
             profile={state.profile}
@@ -523,6 +549,11 @@ export function App() {
             onAutoAdjustTargetDate={handleAutoAdjustTargetDate}
             prefs={prefs}
             onChangePrefs={handleChangePrefs}
+            healthLink={healthLink}
+            onSyncHealth={() => void syncHealth(true)}
+            onPickSlot={(category) =>
+              setSlotRequest((prev) => ({ category, date: selectedDate, id: (prev?.id ?? 0) + 1 }))
+            }
             needsBackup={shouldRemindBackup(state)}
             onBackup={() => {
               downloadJsonBackup(state).then(
@@ -538,6 +569,7 @@ export function App() {
             <LogTab
               key={selectedDate}
               selectedDate={selectedDate}
+              slotRequest={slotRequest?.date === selectedDate ? slotRequest : undefined}
               record={currentRecord}
               yesterdayRecord={yesterdayRecord}
               allRecords={state.records}
@@ -566,7 +598,7 @@ export function App() {
         )}
 
         {activeTab === 'roadmap' && (
-          <Suspense fallback={<p className="py-10 text-center text-xs text-slate-400">読み込み中...</p>}>
+          <Suspense fallback={<p className="py-10 text-center text-xs text-slate-500">読み込み中...</p>}>
             <RoadmapTab
               records={state.records}
               profile={state.profile}

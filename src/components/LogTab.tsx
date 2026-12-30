@@ -36,6 +36,8 @@ import { guessMealCategory } from '../lib/stapleMeals'
 
 interface LogTabProps {
   selectedDate: string
+  /** ホーム上部で選ばれた時間帯。id が変わるたびに食事欄を開き直す */
+  slotRequest?: { category: MealCategory; id: number }
   record: DailyRecord
   yesterdayRecord?: DailyRecord
   allRecords: Record<string, DailyRecord>
@@ -76,6 +78,7 @@ const toggleClass = (open: boolean) =>
 
 export function LogTab({
   selectedDate,
+  slotRequest,
   record,
   yesterdayRecord,
   allRecords,
@@ -102,6 +105,11 @@ export function LogTab({
 
   // Sub-section tab inside Log view for uncluttered mobile rhythm
   const [logMode, setLogMode] = useState<'meal' | 'exercise'>('meal')
+  const [seenSlotId, setSeenSlotId] = useState(slotRequest?.id)
+  if (slotRequest?.id !== seenSlotId) {
+    setSeenSlotId(slotRequest?.id)
+    setLogMode('meal')
+  }
 
   // AI meal analyzer state
   const [aiText, setAiText] = useState('')
@@ -307,22 +315,22 @@ export function LogTab({
   const totalExKcal = Math.round(record.exercises.reduce((s, e) => s + e.kcal, 0))
 
   return (
-    <div className="space-y-4 animate-fade-up">
+    <div className="space-y-3 animate-fade-up">
 
       {/* Compact Segmented Switcher */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#eaf2ee] p-1">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#e2eae5] p-1">
         <button
           id="log-mode-meal"
           type="button"
           onClick={() => setLogMode('meal')}
           className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
             logMode === 'meal'
-              ? 'bg-white text-emerald-800 shadow-xs'
+              ? 'bg-white text-emerald-800 '
               : 'text-slate-500 hover:text-slate-700'
           }`}
         >
           <Utensils className="h-3.5 w-3.5" />
-          食事（<span className="tabular-nums">{totalMealKcal.toLocaleString()}</span> kcal）
+          食事<span className="font-medium tabular-nums">{totalMealKcal.toLocaleString()}kcal</span>
         </button>
         <button
           id="log-mode-exercise"
@@ -330,18 +338,20 @@ export function LogTab({
           onClick={() => setLogMode('exercise')}
           className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
             logMode === 'exercise'
-              ? 'bg-white text-emerald-800 shadow-xs'
+              ? 'bg-white text-emerald-800 '
               : 'text-slate-500 hover:text-slate-700'
           }`}
         >
           <Dumbbell className="h-3.5 w-3.5" />
-          運動（<span className="tabular-nums">{totalExKcal.toLocaleString()}</span> kcal）
+          運動<span className="font-medium tabular-nums">{totalExKcal.toLocaleString()}kcal</span>
         </button>
       </div>
 
       {logMode === 'meal' ? (
         <>
           <StapleMealPicker
+            key={slotRequest?.id}
+            initialCategory={slotRequest?.category}
             meals={record.meals}
             favorites={favorites}
             prefs={prefs}
@@ -369,13 +379,10 @@ export function LogTab({
           <section className="app-card p-4 space-y-3" aria-label="AI食事解析">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                  <Sparkles className="h-4 w-4" />
-                </div>
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">AIでカロリー推定</h2>
-                  <p className="text-xs text-slate-400">
-                    写真自動リサイズ（長辺800px JPEG）対応
+                  <p className="text-xs text-slate-500">
+                    写真か文章から計算します
                   </p>
                 </div>
               </div>
@@ -398,7 +405,7 @@ export function LogTab({
                 value={aiText}
                 onChange={(e) => setAiText(e.target.value)}
                 disabled={isAnalyzing}
-                className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100 disabled:opacity-60"
+                className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-500 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100 disabled:opacity-60"
               />
 
               <input
@@ -418,10 +425,10 @@ export function LogTab({
                     className="h-14 w-14 shrink-0 rounded-lg object-cover"
                   />
                   <div className="min-w-0 flex-1 text-xs text-slate-600 tabular-nums">
-                    <div className="font-semibold text-emerald-800">リサイズ済み JPEG</div>
+                    <div className="font-semibold text-emerald-800">写真を読み込みました</div>
                     <div>
                       {aiImage.width}×{aiImage.height}px ・ {aiImage.sizeKb}KB
-                      <span className="text-slate-400">（元 {aiImage.originalSizeKb}KB）</span>
+                      <span className="text-slate-500">（元 {aiImage.originalSizeKb}KB）</span>
                     </div>
                   </div>
                   <button
@@ -429,7 +436,7 @@ export function LogTab({
                     disabled={isAnalyzing}
                     onClick={() => setAiImage(null)}
                     aria-label="画像を削除"
-                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white hover:text-rose-500 disabled:opacity-50"
+                    className="flex w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-rose-500 disabled:opacity-50"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -451,7 +458,7 @@ export function LogTab({
                   type="button"
                   disabled={isAnalyzing || (!aiText.trim() && !aiImage)}
                   onClick={handleAnalyzeMeal}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-emerald-300"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                 >
                   {isAnalyzing ? (
                     <>
@@ -523,7 +530,7 @@ export function LogTab({
                         type="button"
                         onClick={() => setAiResults((list) => list.filter((_, j) => j !== i))}
                         aria-label={`${m.name}を除く`}
-                        className="rounded-lg p-1 text-slate-400 hover:text-rose-500"
+                        className="rounded-lg p-1 text-slate-500 hover:text-rose-500"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -557,7 +564,7 @@ export function LogTab({
                   type="button"
                   onClick={handleAddAiResults}
                   disabled={hasEmptyGrams}
-                  className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:bg-emerald-300"
+                  className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-500"
                 >
                   {formatShortDate(selectedDate)}に{aiResults.length}品（合計{' '}
                   {aiResults.reduce((s, m) => s + m.kcal, 0).toLocaleString()} kcal）を追加
@@ -606,16 +613,16 @@ export function LogTab({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2">
               <input
                 id="meal-name-input"
                 type="text"
                 placeholder="料理名（例：鶏むね定食）"
                 value={mealName}
                 onChange={(e) => setMealName(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100 sm:col-span-2"
+                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100 col-span-2"
               />
-              <div className="relative">
+              <div className="relative col-span-2">
                 <input
                   id="meal-kcal-input"
                   type="number"
@@ -625,9 +632,9 @@ export function LogTab({
                   placeholder="kcal"
                   value={mealKcal}
                   onChange={(e) => setMealKcal(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-10 text-right text-sm font-semibold text-slate-900 tabular-nums placeholder:font-normal placeholder:text-slate-400 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-10 text-right text-sm font-semibold text-slate-900 tabular-nums placeholder:font-normal placeholder:text-slate-500 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
                 />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">
                   kcal
                 </span>
               </div>
@@ -653,7 +660,7 @@ export function LogTab({
               <button
                 id="meal-submit-btn"
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.98]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {editingMealId ? '更新する' : '食事を追加'}
@@ -666,7 +673,7 @@ export function LogTab({
           <section className="app-card p-4 space-y-2.5" aria-label="登録済みの食事一覧">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">
-                {formatShortDate(selectedDate)} の食事ログ
+                {formatShortDate(selectedDate)} に食べたもの
               </h2>
               <span className="text-xs font-semibold text-emerald-700 tabular-nums">
                 合計 {totalMealKcal.toLocaleString()} kcal
@@ -674,8 +681,8 @@ export function LogTab({
             </div>
 
             {record.meals.length === 0 ? (
-              <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-400">
-                この日の食事はまだ記録されていません。
+              <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">
+                まだ記録がありません。上の定番をタップすると入ります。
               </p>
             ) : (
               <ul className="divide-y divide-slate-100">
@@ -686,31 +693,15 @@ export function LogTab({
                   return (
                     <li key={meal.id} className="flex items-start justify-between gap-2 py-3 first:pt-1 last:pb-1">
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">
-                            {catLabel}
-                          </span>
-                          <span className="truncate text-sm font-semibold text-slate-800">
-                            {meal.name}
-                          </span>
-                          {meal.source === 'ai' && (
-                            <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">
-                              AI
-                            </span>
-                          )}
-                          {meal.source === 'copied' && (
-                            <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-xs font-semibold text-teal-700">
-                              コピー
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-xs text-slate-500 tabular-nums">
-                          <strong className="font-semibold text-slate-800">
-                            {meal.kcal.toLocaleString()} kcal
-                          </strong>
-                          <span className="ml-2 text-xs text-slate-400">
-                            P {meal.protein}g・F {meal.fat}g・C {meal.carbs}g
-                          </span>
+                        <p className="text-sm font-semibold text-slate-900">{meal.name}</p>
+                        <p className="flex flex-wrap gap-x-2 text-xs text-slate-600 tabular-nums">
+                          <span>{catLabel}</span>
+                          <strong className="font-bold text-slate-900">{meal.kcal.toLocaleString()} kcal</strong>
+                          {meal.source === 'ai' && <span>AI推定</span>}
+                          {meal.source === 'copied' && <span>コピー</span>}
+                        </p>
+                        <p className="text-xs text-slate-500 tabular-nums">
+                          P {meal.protein}g・F {meal.fat}g・C {meal.carbs}g
                         </p>
                       </div>
 
@@ -720,8 +711,8 @@ export function LogTab({
                           onClick={() => onToggleFavoriteMeal(meal)}
                           aria-label={isFav ? 'お気に入り解除' : 'お気に入り登録'}
                           title={isFav ? 'お気に入り解除' : 'よく食べるに登録'}
-                          className={`rounded-lg p-1.5 transition hover:bg-amber-50 ${
-                            isFav ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'
+                          className={`flex w-9 items-center justify-center rounded-lg transition hover:bg-amber-50 ${
+                            isFav ? 'text-amber-500' : 'text-slate-400'
                           }`}
                         >
                           <Star className={`h-4 w-4 ${isFav ? 'fill-amber-400' : ''}`} />
@@ -730,7 +721,7 @@ export function LogTab({
                           type="button"
                           onClick={() => startEditMeal(meal)}
                           aria-label="食事を編集"
-                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                          className="flex w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -741,7 +732,7 @@ export function LogTab({
                             onDeleteMeal(meal.id)
                           }}
                           aria-label="食事を削除"
-                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                          className="flex w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -759,7 +750,7 @@ export function LogTab({
           <form onSubmit={handleExerciseSubmit} className="app-card p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900">運動を記録</h2>
-              <span className="text-xs text-slate-400 tabular-nums">
+              <span className="text-xs text-slate-500 tabular-nums">
                 体重 {latestWeight}kg で自動換算
               </span>
             </div>
@@ -784,13 +775,13 @@ export function LogTab({
               })}
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
                 placeholder="運動名"
                 value={exName}
                 onChange={(e) => setExName(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
               />
               <div className="relative">
                 <input
@@ -802,7 +793,7 @@ export function LogTab({
                   onChange={(e) => handleExMinutesChange(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-8 text-right text-sm font-semibold tabular-nums outline-none focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
                 />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">
                   分
                 </span>
               </div>
@@ -816,7 +807,7 @@ export function LogTab({
                   onChange={(e) => setExKcal(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-10 text-right text-sm font-semibold tabular-nums outline-none focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
                 />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">
                   kcal
                 </span>
               </div>
@@ -838,7 +829,7 @@ export function LogTab({
           <section className="app-card p-4 space-y-2.5" aria-label="登録済みの運動一覧">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">
-                {formatShortDate(selectedDate)} の運動ログ
+                {formatShortDate(selectedDate)} にした運動
               </h2>
               <span className="text-xs font-semibold text-emerald-700 tabular-nums">
                 消費 {totalExKcal.toLocaleString()} kcal
@@ -846,8 +837,8 @@ export function LogTab({
             </div>
 
             {record.exercises.length === 0 ? (
-              <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-400">
-                この日の運動はまだ記録されていません。
+              <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">
+                まだ記録がありません。
               </p>
             ) : (
               <ul className="divide-y divide-slate-100">
@@ -866,7 +857,7 @@ export function LogTab({
                       type="button"
                       onClick={() => onDeleteExercise(ex.id)}
                       aria-label="運動を削除"
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                      className="flex w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -892,7 +883,7 @@ function MiniNumberField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-400">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
       <input
         type="number"
         step="0.1"
