@@ -140,6 +140,13 @@ export function HomeTab({
   )
   const projectedSafeIntake = Math.max(summary.bmr, summary.tdee - projectedSafeDeficit)
 
+  // 差がわずか（50kcal未満）なら知らせない。目安は基礎代謝より下がらないので影響はない
+  const showTargetNotice =
+    !isSampleData &&
+    selectedDate === getTodayKey() &&
+    summary.isBelowBmr &&
+    (summary.isPastTargetDate || summary.bmr - summary.targetIntakeKcal >= 50)
+
   return (
     <div className="space-y-3 animate-fade-up">
       {isSampleData && (
@@ -221,38 +228,6 @@ export function HomeTab({
           onSync={onSyncHealth}
           onOpenSettings={onOpenSettings}
         />
-      )}
-
-      {/* 目標が低すぎるときの警告と、1タップの調整 */}
-      {!isSampleData && selectedDate === getTodayKey() && summary.isBelowBmr && (
-        <section
-          id="safety-guard-banner"
-          aria-label="安全ガイド警告"
-          className="rounded-2xl border border-amber-300 bg-amber-50 p-4"
-        >
-          <h2 className="flex items-center gap-2 text-sm font-bold text-amber-950">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            {summary.isPastTargetDate ? '目標日を過ぎています' : '目標日が近すぎます'}
-          </h2>
-          <p className="mt-1 text-xs text-amber-950 tabular-nums">
-            {summary.isPastTargetDate ? (
-              <>新しい目標日を設定しましょう。それまでは基礎代謝を目安に表示します。</>
-            ) : (
-              <>
-                {formatFullDateJP(profile.targetDate)}に間に合わせると1日{summary.targetIntakeKcal.toLocaleString()}
-                kcalで、基礎代謝の{summary.bmr.toLocaleString()}kcalを下回ります。いまの目安は基礎代謝に合わせています。
-              </>
-            )}
-          </p>
-          <button
-            id="auto-adjust-target-date-btn"
-            type="button"
-            onClick={() => onAutoAdjustTargetDate(summary.recommendedSafeTargetDate, projectedSafeIntake)}
-            className="mt-3 w-full rounded-xl border border-amber-800 bg-white px-3 text-xs font-bold text-amber-950 tabular-nums"
-          >
-            目標日を{formatShortDate(summary.recommendedSafeTargetDate)}に延ばす（{projectedSafeIntake.toLocaleString()}kcal）
-          </button>
-        </section>
       )}
 
       {needsBackup && (
@@ -533,6 +508,33 @@ export function HomeTab({
           </p>
         </div>
       </section>
+      {/* 目標日の見直し。毎朝目に入らないよう一番下に置き、開くまで1行にする */}
+      {showTargetNotice && (
+        <details id="safety-guard-banner" className="rounded-2xl border border-line bg-white px-4">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-semibold text-amber-900">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {summary.isPastTargetDate ? '目標日を過ぎています（見直す）' : '目標日の設定を見直せます'}
+          </summary>
+          <p className="text-xs text-slate-700 tabular-nums">
+            {summary.isPastTargetDate ? (
+              <>新しい目標日を設定しましょう。それまでは基礎代謝を目安に表示します。</>
+            ) : (
+              <>
+                {formatFullDateJP(profile.targetDate)}に間に合わせると1日{summary.targetIntakeKcal.toLocaleString()}
+                kcalで、基礎代謝の{summary.bmr.toLocaleString()}kcalを下回ります。いまの目安は基礎代謝に合わせています。
+              </>
+            )}
+          </p>
+          <button
+            id="auto-adjust-target-date-btn"
+            type="button"
+            onClick={() => onAutoAdjustTargetDate(summary.recommendedSafeTargetDate, projectedSafeIntake)}
+            className="my-3 w-full rounded-xl border border-amber-800 bg-white px-3 text-xs font-bold text-amber-950 tabular-nums"
+          >
+            目標日を{formatShortDate(summary.recommendedSafeTargetDate)}に延ばす（{projectedSafeIntake.toLocaleString()}kcal）
+          </button>
+        </details>
+      )}
     </div>
   )
 }
