@@ -33,6 +33,27 @@ describe('parseGeminiMealsJson (Requirement #2)', () => {
   })
 })
 
+describe('ingredient-based calorie calculation', () => {
+  const rice = { name: 'ご飯', grams: 150, kcal100: 156, protein100: 2.5, fat100: 0.3, carbs100: 37.1 }
+  const parse = (ingredients: unknown[]) => {
+    const res = parseGeminiMealsJson(JSON.stringify({ meals: [{ name: 'ご飯', kcal: 999, ingredients }] }))
+    if (!res.ok) throw new Error(res.error)
+    return res.meals[0]
+  }
+
+  it('computes totals from grams instead of the AI total', () => {
+    expect(parse([rice])).toMatchObject({ kcal: 234, protein: 3.8, carbs: 55.7 })
+  })
+
+  it('falls back to the AI total when any ingredient is unusable', () => {
+    for (const bad of [{ ...rice, grams: 0 }, { ...rice, kcal100: 1500 }, { name: '油', grams: 10 }]) {
+      const meal = parse([rice, bad])
+      expect(meal.kcal).toBe(999)
+      expect(meal.ingredients).toBeUndefined()
+    }
+  })
+})
+
 describe('leaving demo mode', () => {
   it('removes demo data and keeps what the user entered', () => {
     const sample = createSampleState('2026-12-27')

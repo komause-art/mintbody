@@ -24,7 +24,7 @@ import type {
   UserProfile,
 } from '../types'
 import { formatShortDate } from '../lib/dates'
-import { analyzeMealWithGemini, resizeImageToJpeg } from '../lib/gemini'
+import { analyzeMealWithGemini, resizeImageToJpeg, sumIngredients } from '../lib/gemini'
 import type { ResizedImageResult } from '../lib/gemini'
 import {
   calculateExerciseKcal,
@@ -192,6 +192,16 @@ export function LogTab({
       setIsAnalyzing(false)
     }
   }
+
+  const changeGrams = (mealIndex: number, ingredientIndex: number, grams: number) =>
+    setAiResults((list) =>
+      list.map((m, j) => {
+        if (j !== mealIndex || !m.ingredients) return m
+        const ingredients = m.ingredients.map((g, k) => (k === ingredientIndex ? { ...g, grams } : g))
+        return { ...m, ingredients, ...sumIngredients(ingredients) }
+      }),
+    )
+  const hasEmptyGrams = aiResults.some((m) => m.ingredients?.every((g) => !(g.grams > 0)))
 
   const handleAddAiResults = () => {
     for (const m of aiResults) {
@@ -481,11 +491,11 @@ export function LogTab({
             {aiResults.length > 0 && (
               <div id="ai-results" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
                 <p className="text-xs font-semibold text-emerald-900">
-                  読み取り結果（推定値）。抜けや区分の違いがないか確認してください
+                  読み取り結果（推定値）。量が違う食材はグラム数を直すと再計算します（食べていないものは空欄に）
                 </p>
                 <ul className="divide-y divide-emerald-100">
                   {aiResults.map((m, i) => (
-                    <li key={i} className="flex items-center gap-2 py-2">
+                    <li key={i} className="flex flex-wrap items-center gap-2 py-2">
                       <select
                         aria-label={`${m.name}の食事区分`}
                         value={m.category}
@@ -512,6 +522,28 @@ export function LogTab({
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
+                      {m.ingredients ? (
+                        <ul className="w-full space-y-1 pl-2">
+                          {m.ingredients.map((g, k) => (
+                            <li key={k} className="flex items-center gap-1.5 text-xs text-slate-600">
+                              <span className="min-w-0 flex-1">{g.name}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                inputMode="decimal"
+                                aria-label={`${g.name}のグラム数`}
+                                value={g.grams || ''}
+                                onChange={(e) => changeGrams(i, k, Math.max(0, Number(e.target.value) || 0))}
+                                className="w-16 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-right tabular-nums"
+                              />
+                              <span>g</span>
+                              <span className="w-16 text-right tabular-nums">{sumIngredients([g]).kcal} kcal</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="w-full pl-2 text-xs text-amber-700">内訳がないため、AIの概算値です</p>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -519,7 +551,8 @@ export function LogTab({
                   id="ai-add-all-btn"
                   type="button"
                   onClick={handleAddAiResults}
-                  className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                  disabled={hasEmptyGrams}
+                  className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:bg-emerald-300"
                 >
                   {formatShortDate(selectedDate)}に{aiResults.length}品（合計{' '}
                   {aiResults.reduce((s, m) => s + m.kcal, 0).toLocaleString()} kcal）を追加

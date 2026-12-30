@@ -1,4 +1,4 @@
-import type { MealCategory, ParsedMealSuggestion } from '../types'
+import type { Ingredient, MealCategory, ParsedMealSuggestion } from '../types'
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
 export const GEMINI_MODEL_OPTIONS: readonly { id: string; label: string }[] = [
@@ -131,7 +131,8 @@ export function parseGeminiMealsJson(rawText: string): ParseMealsResult {
     const name = typeof record.name === 'string' ? record.name.trim() : ''
     const rawKcal = record.kcal ?? record.calories
     const hasKcal = /\d/.test(String(rawKcal ?? ''))
-    if (!name || !hasKcal) {
+    const ingredients = parseIngredients(record.ingredients)
+    if (!name || (!hasKcal && !ingredients)) {
       skipped.push(name || '（名称不明）')
       continue
     }
@@ -142,6 +143,8 @@ export function parseGeminiMealsJson(rawText: string): ParseMealsResult {
       fat: round1(toSafeNumber(record.fat ?? record.f)),
       carbs: round1(toSafeNumber(record.carbs ?? record.carbohydrates ?? record.c)),
       category: normalizeCategory(record.category),
+      // 内訳があれば、AIが出した合計ではなく内訳から計算した値を使う
+      ...(ingredients ? { ingredients, ...sumIngredients(ingredients) } : {}),
     })
   }
 
@@ -149,6 +152,33 @@ export function parseGeminiMealsJson(rawText: string): ParseMealsResult {
     return { ok: false, error: 'AI応答から食事を読み取れませんでした。言い方を変えてお試しください。', rawSnippet: snippet }
   }
   return { ok: true, meals, skipped }
+}
+
+/** 1つでも読めない・あり得ない値があれば内訳全体を使わない（欠けた合計は過少になるため） */
+function parseIngredients(value: unknown): Ingredient[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined
+  const list: Ingredient[] = []
+  for (const item of value) {
+    const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+    const name = typeof r.name === 'string' ? r.name.trim() : ''
+    const required = [r.grams, r.kcal100, r.protein100, r.fat100, r.carbs100]
+    if (!name || required.some((v) => !/\d/.test(String(v ?? '')))) return undefined
+    const [grams, kcal100, protein100, fat100, carbs100] = required.map(toSafeNumber)
+    // 100gあたりは脂質そのもの（約900kcal）が上限。PFCの合計は100gを超えない
+    if (!(grams > 0) || kcal100 > 902 || protein100 + fat100 + carbs100 > 101) return undefined
+    list.push({ name, grams, kcal100, protein100, fat100, carbs100 })
+  }
+  return list
+}
+
+export function sumIngredients(list: readonly Ingredient[]) {
+  const total = (pick: (i: Ingredient) => number) => list.reduce((s, i) => s + (pick(i) * i.grams) / 100, 0)
+  return {
+    kcal: Math.round(total((i) => i.kcal100)),
+    protein: round1(total((i) => i.protein100)),
+    fat: round1(total((i) => i.fat100)),
+    carbs: round1(total((i) => i.carbs100)),
+  }
 }
 
 function toSafeNumber(value: unknown): number {
@@ -283,7 +313,11 @@ export async function analyzeMealWithGemini(params: {
     '食べたり飲んだりしたものは一つも省略せず、品目ごとに分けて、量の指定があれば反映してください。同じ品目でも食事の区分が違えば別々にします。',
     'categoryは breakfast / lunch / dinner / snack のいずれかです。文中の言葉（朝、昼、夜、おやつ等）で判断し、手がかりがない場合はcategoryを省いてください。',
     '必ず次のJSON形式のみを出力してください。',
-    '{"meals":[{"name":"料理名と量","category":"breakfast","kcal":整数,"protein":数値,"fat":数値,"carbs":数値}]}',
+    '各品目は食材に分解し、ingredientsに入れてください。調理に使う油、ドレッシング、ソース、砂糖などの調味料、飲んだ汁も食材として数えます。',
+    'gramsは食べた分の重さ（g）です。量の指定がなければ日本の一般的な1人前とし、写真では器や箸の大きさを手がかりにしてください。',
+    'kcal100・protein100・fat100・carbs100は、日本食品標準成分表（八訂）を基準にした可食部100gあたりの値です。gramsと同じ状態（炊いた後、ゆでた後、焼いた後など）の値を使ってください。',
+    '市販品や外食チェーンの商品で1食分の表示値が分かる場合も、重さと100gあたりの値に直して、合計がその表示値に合うようにしてください。',
+    '{"meals":[{"name":"料理名と量","category":"breakfast","kcal":整数,"protein":数値,"fat":数値,"carbs":数値,"ingredients":[{"name":"食材名","grams":数値,"kcal100":数値,"protein100":数値,"fat100":数値,"carbs100":数値}]}]}',
     params.description.trim() ? `食事の内容: ${params.description.trim()}` : '写真に写っている食事を解析してください。',
   ].join('\n')
 
@@ -310,7 +344,7 @@ export async function analyzeMealWithGemini(params: {
       body: JSON.stringify({
         contents: [{ parts }],
         generationConfig: {
-          temperature: 0.2,
+          temperature: 0,
           responseMimeType: 'application/json',
         },
       }),
