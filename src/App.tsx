@@ -444,35 +444,32 @@ export function App() {
             onUpdateCondition={handleUpdateCondition}
             onQuickAddExercise={handleQuickAddExercise}
             onAutoAdjustTargetDate={handleAutoAdjustTargetDate}
-            onGoToLog={() => setActiveTab('log')}
+            recordSection={
+            <LogTab
+              key={selectedDate}
+              selectedDate={selectedDate}
+              record={currentRecord}
+              yesterdayRecord={yesterdayRecord}
+              allRecords={state.records}
+              profile={state.profile}
+              geminiApiKey={state.settings.geminiApiKey}
+              geminiModel={state.settings.geminiModel}
+              favorites={state.favorites}
+              onAddMeal={handleAddMeal}
+              onUpdateMeal={handleUpdateMeal}
+              onDeleteMeal={handleDeleteMeal}
+              onCopyYesterdayMeals={handleCopyYesterdayMeals}
+              onToggleFavoriteMeal={handleToggleFavoriteMeal}
+              onAddFavoriteToDay={handleAddFavoriteToDay}
+              onRemoveFavorite={handleRemoveFavorite}
+              onAddExercise={handleAddExercise}
+              onDeleteExercise={handleDeleteExercise}
+              onOpenSettings={() => setSettingsOpen(true)}
+              notify={notify}
+            />
+            }
             isSampleData={state.isSampleData}
             onOpenSettings={() => setSettingsOpen(true)}
-          />
-        )}
-
-        {activeTab === 'log' && (
-          <LogTab
-            key={`${selectedDate}-${currentRecord.weight ?? ''}`}
-            selectedDate={selectedDate}
-            onDateChange={setSelectedDate}
-            record={currentRecord}
-            yesterdayRecord={yesterdayRecord}
-            allRecords={state.records}
-            profile={state.profile}
-            geminiApiKey={state.settings.geminiApiKey}
-            geminiModel={state.settings.geminiModel}
-            favorites={state.favorites}
-            onAddMeal={handleAddMeal}
-            onUpdateMeal={handleUpdateMeal}
-            onDeleteMeal={handleDeleteMeal}
-            onCopyYesterdayMeals={handleCopyYesterdayMeals}
-            onToggleFavoriteMeal={handleToggleFavoriteMeal}
-            onAddFavoriteToDay={handleAddFavoriteToDay}
-            onRemoveFavorite={handleRemoveFavorite}
-            onAddExercise={handleAddExercise}
-            onDeleteExercise={handleDeleteExercise}
-            onOpenSettings={() => setSettingsOpen(true)}
-            notify={notify}
           />
         )}
 

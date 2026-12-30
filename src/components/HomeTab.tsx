@@ -13,9 +13,14 @@ import { CONDITION_LEVELS, CONDITION_TAGS } from '../types'
 import type { ConditionTag, DailyRecord, UserProfile } from '../types'
 import { formatFullDateJP, formatShortDate, getTodayKey } from '../lib/dates'
 import { buildExerciseRecommendation, calculateExerciseKcal, calculateMetabolicSummary } from '../lib/metabolism'
+import {
+  findExerciseMenu,
+  getExerciseMenus,
+  isExerciseGoalAchieved,
+  loadSelectedMenuName,
+  saveSelectedMenuName,
+} from '../lib/exerciseMenus'
 import { DateNavigator } from './DateNavigator'
-
-const DAILY_WALK_MINUTES = 30
 
 interface HomeTabProps {
   selectedDate: string
@@ -31,7 +36,8 @@ interface HomeTabProps {
   }) => void
   onQuickAddExercise: (name: string, minutes: number, kcal: number) => void
   onAutoAdjustTargetDate: (newTargetDate: string, newTargetIntake: number) => void
-  onGoToLog: () => void
+  /** 食事・運動の記録欄。同じ画面に続けて表示する。 */
+  recordSection: React.ReactNode
   isSampleData?: boolean
   onOpenSettings: () => void
 }
@@ -46,13 +52,14 @@ export function HomeTab({
   onUpdateCondition,
   onQuickAddExercise,
   onAutoAdjustTargetDate,
-  onGoToLog,
+  recordSection,
   isSampleData,
   onOpenSettings,
 }: HomeTabProps) {
   const [weightInput, setWeightInput] = useState(record.weight !== undefined ? String(record.weight) : '')
   const [noteInput, setNoteInput] = useState(record.conditionNote ?? '')
   const [weightSavedPulse, setWeightSavedPulse] = useState(false)
+  const [menuName, setMenuName] = useState(loadSelectedMenuName)
 
   const summary = calculateMetabolicSummary(allRecords, profile, selectedDate)
   const intakeKcal = Math.round(record.meals.reduce((s, m) => s + m.kcal, 0))
@@ -65,7 +72,10 @@ export function HomeTab({
 
   // Daily exercise goal; step guide follows the MHLW 2023 physical activity guide.
   const exerciseMinutes = record.exercises.reduce((s, e) => s + e.minutes, 0)
-  const walkKcal = calculateExerciseKcal(3.5, summary.effectiveWeight.weight, DAILY_WALK_MINUTES)
+  const menus = getExerciseMenus(profile.age)
+  const menu = findExerciseMenu(menus, menuName)
+  const menuKcal = calculateExerciseKcal(menu.mets, summary.effectiveWeight.weight, menu.minutes)
+  const exerciseAchieved = isExerciseGoalAchieved(record.exercises, menus)
   const stepGuide = profile.age >= 65 ? '6,000' : '8,000'
 
   const protein = Math.round(record.meals.reduce((s, m) => s + m.protein, 0) * 10) / 10
@@ -208,24 +218,53 @@ export function HomeTab({
           <div id="goal-exercise" className="rounded-xl bg-[#f5faf7] p-3">
             <p className="text-[11px] font-medium text-slate-500">運動</p>
             <p className="text-xl font-bold text-slate-900 tabular-nums">
-              {DAILY_WALK_MINUTES}
-              <span className="ml-0.5 text-xs font-medium text-slate-500">分歩く</span>
+              {menu.minutes}
+              <span className="ml-0.5 text-xs font-medium text-slate-500">分</span>
             </p>
+            <p className="text-[11px] font-medium text-slate-700">{menu.name}</p>
             <p className="text-[11px] text-slate-500 tabular-nums">
-              {exerciseMinutes >= DAILY_WALK_MINUTES ? `達成（${exerciseMinutes}分）` : `記録 ${exerciseMinutes}分`}
-              ・約{walkKcal}kcal
+              {exerciseAchieved ? `達成（${exerciseMinutes}分）` : `記録 ${exerciseMinutes}分`}・約{menuKcal}kcal
             </p>
           </div>
         </div>
-        {exerciseMinutes < DAILY_WALK_MINUTES && (
-          <button
-            type="button"
-            onClick={() => onQuickAddExercise('ウォーキング', DAILY_WALK_MINUTES, walkKcal)}
-            className="mt-2.5 w-full rounded-xl border border-emerald-300 py-2 text-xs font-semibold text-emerald-800"
-          >
-            {DAILY_WALK_MINUTES}分歩いたら記録する
-          </button>
-        )}
+
+        <p className="mt-3 text-[11px] font-medium text-slate-500">運動を選ぶ（短い順）</p>
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5" role="group" aria-label="運動メニュー">
+          {menus.map((m) => {
+            const active = m.name === menu.name
+            return (
+              <button
+                key={m.name}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setMenuName(m.name)
+                  saveSelectedMenuName(m.name)
+                }}
+                className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left text-[11px] font-medium transition active:scale-95 ${
+                  active
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                    : 'border-slate-200 bg-white text-slate-600'
+                }`}
+              >
+                <span>{m.name}</span>
+                <span className="shrink-0 tabular-nums">{m.minutes}分</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-slate-600">{menu.howTo}</p>
+        <button
+          id="log-goal-exercise-btn"
+          type="button"
+          onClick={() => onQuickAddExercise(menu.name, menu.minutes, menuKcal)}
+          className="mt-2 w-full rounded-xl border border-emerald-300 py-2 text-xs font-semibold text-emerald-800"
+        >
+          {menu.name} {menu.minutes}分をやったら記録する
+        </button>
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+          どれか1つ、または合計30分で達成です。痛みや体調不良があるときは無理をしないでください。
+        </p>
         <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
           食べる量は体格と目標日から計算（基礎代謝より下げません）。ふだんの生活を含め1日約{stepGuide}歩も目安です。
         </p>
@@ -250,7 +289,7 @@ export function HomeTab({
           </div>
           <button
             type="button"
-            onClick={onGoToLog}
+            onClick={() => document.getElementById('record-section')?.scrollIntoView({ behavior: 'smooth' })}
             className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 active:scale-95"
           >
             記録する
@@ -393,6 +432,10 @@ export function HomeTab({
         </div>
       </section>
       )}
+
+      <div id="record-section" className="scroll-mt-20">
+        {recordSection}
+      </div>
 
       {/* Weight Quick Entry */}
       <section className="app-card p-4" aria-label="体重記録">
