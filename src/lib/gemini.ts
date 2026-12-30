@@ -276,6 +276,8 @@ export interface AnalyzeMealResponse {
   ok: true
   meals: ParsedMealSuggestion[]
   skipped: string[]
+  /** 混雑などで別のモデルに切り替えたときだけ入る */
+  fallbackModel?: string
 }
 
 export interface AnalyzeMealError {
@@ -284,7 +286,39 @@ export interface AnalyzeMealError {
   rawSnippet?: string
 }
 
+/** 混雑や一時的な不調。同じ内容を送り直せば通ることがある */
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504])
+/** 自動の切り替え先。料金の高い上位モデルには勝手に切り替えない */
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash']
+const RETRY_DELAY_MS = 2000
+
+/** 選んだモデルで2回、だめなら別のモデルで1回ずつ試す */
+async function generateWithRetry(model: string, apiKey: string, body: string, delayMs: number) {
+  const attempts = [model, model, ...FALLBACK_MODELS.filter((m) => m !== model)]
+  let failure: { res: Response } | { err: unknown } = { err: undefined }
+  for (const [i, target] of attempts.entries()) {
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(target)}:generateContent`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }, body },
+      )
+      if (res.ok) return { res, usedModel: target }
+      // 切り替え先が使えない場合も、最初に起きたエラーを残して次へ進む
+      if (target === model) {
+        if (!RETRYABLE_STATUS.has(res.status)) return { res, usedModel: target }
+        failure = { res }
+      }
+    } catch (err) {
+      if (target === model) failure = { err }
+    }
+  }
+  if ('res' in failure) return { res: failure.res, usedModel: model }
+  throw failure.err
+}
+
 export async function analyzeMealWithGemini(params: {
+  retryDelayMs?: number
   apiKey: string
   model?: string
   description: string
@@ -333,22 +367,19 @@ export async function analyzeMealWithGemini(params: {
     })
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model,
-  )}:generateContent`
-
   try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({
+    const { res, usedModel } = await generateWithRetry(
+      model,
+      apiKey,
+      JSON.stringify({
         contents: [{ parts }],
         generationConfig: {
           temperature: 0,
           responseMimeType: 'application/json',
         },
       }),
-    })
+      params.retryDelayMs ?? RETRY_DELAY_MS,
+    )
 
     if (!res.ok) {
       let detail = `HTTP ${res.status}`
@@ -385,7 +416,12 @@ export async function analyzeMealWithGemini(params: {
       }
     }
 
-    return { ok: true, meals: parsed.meals, skipped: parsed.skipped }
+    return {
+      ok: true,
+      meals: parsed.meals,
+      skipped: parsed.skipped,
+      ...(usedModel !== model ? { fallbackModel: usedModel } : {}),
+    }
   } catch (err) {
     return {
       ok: false,
