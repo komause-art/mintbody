@@ -23,7 +23,7 @@ async function allowedTypes(ask: boolean): Promise<HealthDataType[]> {
   return status.readAuthorized
 }
 
-export async function readHealth(ask: boolean): Promise<{ days: Record<string, HealthDay>; allowed: number }> {
+export async function readHealth(ask: boolean): Promise<{ days: Record<string, HealthDay>; allowed: number; stepsAllowed: boolean }> {
   const allowed = await allowedTypes(ask)
   const now = new Date()
   const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).toISOString()
@@ -79,7 +79,7 @@ export async function readHealth(ask: boolean): Promise<{ days: Record<string, H
   if (results.length > 0 && results.every((r) => r.status === 'rejected')) {
     throw new Error('健康データを読み取れませんでした。')
   }
-  return { days, allowed: allowed.length }
+  return { days, allowed: allowed.length, stepsAllowed: allowed.includes('steps') }
 }
 
 export function isReminderOn(): boolean {

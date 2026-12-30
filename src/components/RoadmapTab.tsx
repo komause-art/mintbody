@@ -99,10 +99,10 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
             value={latestAvg7 !== null ? latestAvg7.toFixed(1) : '--'}
             unit="kg"
             highlight
-            sub="ブレ補正"
+            sub="増減をならした値"
           />
           <KpiTile
-            label="理論値との差"
+            label="計画との差"
             value={`${diffFromTheory > 0 ? '+' : ''}${diffFromTheory.toFixed(1)}`}
             unit="kg"
             sub={diffFromTheory <= 0 ? '順調ペース' : 'ゆるめペース'}
@@ -120,9 +120,9 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
       <section className="app-card p-4 sm:p-5" aria-label="体重と7日移動平均グラフ">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold text-slate-900">体重・7日移動平均・理論目標</h2>
+            <h2 className="text-sm font-bold text-slate-900">体重の推移</h2>
             <p className="text-xs text-slate-500">
-              日々の水分変動に惑わされず、太い緑線の流れを確認しましょう
+              日々の増減より、太い線の流れを見ます
             </p>
           </div>
           <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-semibold">
@@ -137,7 +137,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
                 onClick={() => setRange(opt.id)}
                 className={`rounded-lg px-2.5 py-1 transition ${
                   range === opt.id
-                    ? 'bg-white text-emerald-700 shadow-xs'
+                    ? 'bg-white text-emerald-700 '
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
@@ -151,21 +151,21 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-slate-600">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-1 w-4 rounded-full bg-emerald-600" />
-            7日移動平均（太線）
+            7日平均
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-slate-400/75" />
-            単日実測（点・細線）
+            その日の体重
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-0 w-4 border-t-2 border-dashed border-teal-500" />
-            理論目標線
+            計画
           </span>
         </div>
 
         <div className="mt-3 h-[260px] w-full">
           {!hasAnyWeight ? (
-            <div className="flex h-full items-center justify-center rounded-2xl bg-slate-50 text-xs text-slate-400">
+            <div className="flex h-full items-center justify-center rounded-2xl bg-slate-50 text-xs text-slate-500">
               体重を記録すると7日移動平均グラフが表示されます
             </div>
           ) : (
@@ -174,14 +174,14 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
                 <CartesianGrid strokeDasharray="3 3" stroke="#e9f1ec" vertical={false} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 10, fill: '#64748b' }}
+                  tick={{ fontSize: 12, fill: '#64748b' }}
                   tickLine={false}
                   axisLine={{ stroke: '#e2ebe6' }}
                   minTickGap={22}
                 />
                 <YAxis
                   domain={yDomain}
-                  tick={{ fontSize: 10, fill: '#64748b' }}
+                  tick={{ fontSize: 12, fill: '#64748b' }}
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={(v: number) => `${v.toFixed(1)}`}
@@ -189,7 +189,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
                 <Tooltip content={<CustomRoadmapTooltip />} />
                 <ReferenceLine
                   y={profile.targetWeight}
-                  stroke="#a7f3d0"
+                  stroke="#86bda3"
                   strokeDasharray="2 4"
                 />
                 {/* Theoretical goal curve */}
@@ -221,11 +221,11 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
                   type="monotone"
                   dataKey="movingAvg7"
                   name="7日移動平均"
-                  stroke="#059669"
+                  stroke="#0d6e4b"
                   strokeWidth={3}
                   connectNulls
                   dot={false}
-                  activeDot={{ r: 5.5, fill: '#059669', stroke: '#ffffff', strokeWidth: 2 }}
+                  activeDot={{ r: 5.5, fill: '#0d6e4b', stroke: '#ffffff', strokeWidth: 2 }}
                   isAnimationActive={false}
                 />
               </LineChart>
@@ -233,24 +233,24 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
           )}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#f4faf6] px-3 py-2 text-xs text-slate-600 tabular-nums">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 tabular-nums">
           <span>
             目標日：<strong className="font-semibold text-slate-800">{formatFullDateJP(profile.targetDate)}</strong>
           </span>
           <span>
-            最新体重ベース基礎代謝：<strong className="font-semibold text-emerald-700">{summary.bmr.toLocaleString()} kcal</strong>
+            基礎代謝：<strong className="font-semibold text-emerald-700">{summary.bmr.toLocaleString()} kcal</strong>
           </span>
         </div>
       </section>
 
       {/* Requirement #9: Condition Context Tag History & Filter */}
-      <section className="app-card p-4 sm:p-5 space-y-3" aria-label="体調コンテキスト振り返り">
+      <section className="app-card p-4 sm:p-5 space-y-3" aria-label="体調の振り返り">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Tag className="h-4 w-4 text-emerald-600" />
-            <h2 className="text-sm font-bold text-slate-900">体調コンテキストの振り返り</h2>
+            <h2 className="text-sm font-bold text-slate-900">体調の振り返り</h2>
           </div>
-          <span className="text-xs text-slate-400 tabular-nums">{historyRows.length}件</span>
+          <span className="text-xs text-slate-500 tabular-nums">{historyRows.length}件</span>
         </div>
 
         <div className="flex flex-wrap gap-1.5 pb-1">
@@ -285,7 +285,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
         </div>
 
         {historyRows.length === 0 ? (
-          <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-400">
+          <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">
             該当する体調タグの記録はまだありません。
           </p>
         ) : (
@@ -310,7 +310,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
                                     ? 'text-emerald-600'
                                     : row.weightDelta > 0
                                       ? 'text-amber-600'
-                                      : 'text-slate-400'
+                                      : 'text-slate-500'
                                 }`}
                               >
                                 ({row.weightDelta > 0 ? '+' : ''}
@@ -381,7 +381,7 @@ function KpiTile({
       className={`rounded-2xl border p-3 ${
         highlight
           ? 'border-emerald-200 bg-emerald-50/70'
-          : 'border-[#e8efeb] bg-[#f8fbf9]'
+          : 'border-line bg-white'
       }`}
     >
       <div className="text-xs font-medium text-slate-500">{label}</div>
@@ -389,9 +389,9 @@ function KpiTile({
         <span className={`text-lg font-bold tracking-tight ${highlight ? 'text-emerald-800' : 'text-slate-900'}`}>
           {value}
         </span>
-        <span className="text-xs font-medium text-slate-400">{unit}</span>
+        <span className="text-xs font-medium text-slate-500">{unit}</span>
       </div>
-      {sub && <div className="mt-0.5 text-xs text-slate-400 tabular-nums">{sub}</div>}
+      {sub && <div className="mt-0.5 text-xs text-slate-500 tabular-nums">{sub}</div>}
     </div>
   )
 }
@@ -417,14 +417,14 @@ function CustomRoadmapTooltip({
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-500">単日実測</span>
+          <span className="text-slate-500">その日</span>
           <span className="font-semibold text-slate-700">
             {p.actualWeight !== null ? `${p.actualWeight.toFixed(1)} kg` : '未記録'}
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-teal-600">理論目標</span>
-          <span className="font-medium text-teal-700">{p.theoreticalWeight.toFixed(1)} kg</span>
+          <span className="text-slate-600">計画</span>
+          <span className="font-medium text-slate-600">{p.theoreticalWeight.toFixed(1)} kg</span>
         </div>
       </div>
 

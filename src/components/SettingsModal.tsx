@@ -172,7 +172,7 @@ export function SettingsModal({
             <h2 id="settings-modal-title" className="text-base font-bold text-slate-900">
               設定・バックアップ
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               プロフィール・Gemini APIキー・JSONバックアップ
             </p>
           </div>
@@ -180,7 +180,7 @@ export function SettingsModal({
             type="button"
             onClick={onClose}
             aria-label="設定を閉じる"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
@@ -224,7 +224,7 @@ export function SettingsModal({
                   id="export-json-btn"
                   type="button"
                   onClick={() => void handleExport().catch(() => notify('バックアップを保存できませんでした', 'error'))}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white  transition hover:bg-emerald-700 active:scale-[0.98]"
                 >
                   <Download className="h-4 w-4" />
                   JSONエクスポート
@@ -295,7 +295,7 @@ export function SettingsModal({
                     type="button"
                     onClick={() => setShowKey((v) => !v)}
                     aria-label={showKey ? 'キーを隠す' : 'キーを表示'}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-slate-700"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-500 hover:text-slate-700"
                   >
                     {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -358,7 +358,7 @@ export function SettingsModal({
                 </div>
               )}
 
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 ※ APIキーはこの端末のブラウザ内（localStorage）にのみ保存され、Gemini APIへの通信以外には送信されません。
               </p>
             </div>
@@ -554,7 +554,7 @@ export function SettingsModal({
             id="save-settings-btn"
             type="submit"
             form="settings-form"
-            className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-[0.98]"
+            className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-[0.98]"
           >
             設定を保存
           </button>

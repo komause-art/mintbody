@@ -31,7 +31,7 @@ export function AppFeatures({ isSampleData, dinnerLoggedToday, onSyncHealth, not
           type="button"
           disabled={isSampleData}
           onClick={onSyncHealth}
-          className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white disabled:bg-emerald-300"
+          className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white disabled:bg-slate-200 disabled:text-slate-500"
         >
           歩数・体重・睡眠・運動を取り込む
         </button>
