@@ -312,9 +312,9 @@ export async function downloadJsonBackup(state: AppState, includeApiKey = false)
   const filename = `mintbody-backup-${getTodayKey()}.json`
   const json = buildExportPayload(state, includeApiKey)
   if (isNativeApp) {
-    await writeBackupFile(filename, json)
+    const saved = await writeBackupFile(filename, json)
     markBackupDone()
-    return `ドキュメント/MintBody/${filename}`
+    return `ドキュメント/MintBody/${saved}`
   }
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)

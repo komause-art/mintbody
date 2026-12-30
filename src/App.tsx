@@ -161,13 +161,20 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', reschedule)
   }, [dinnerLoggedToday])
 
+  const backupErrorShown = useRef(false)
+
   // 自動バックアップ（曜日ごとに1ファイル、直近7日分）。APIキーは含めない
   useEffect(() => {
     if (!isNativeApp || state.isSampleData || Object.keys(state.records).length === 0) return
     const timer = window.setTimeout(() => {
       writeBackupFile(`mintbody-auto-${new Date().getDay()}.json`, buildExportPayload(state)).then(
         markBackupDone,
-        () => notify('自動バックアップに失敗しました。設定から保存してください', 'error'),
+        () => {
+          // 記録のたびに出ると邪魔なので、起動中は1回だけ知らせる
+          if (backupErrorShown.current) return
+          backupErrorShown.current = true
+          notify('自動バックアップに失敗しました。設定から保存してください', 'error')
+        },
       )
     }, 2000)
     return () => window.clearTimeout(timer)
