@@ -186,7 +186,12 @@ export function LogTab({
       const fallback = guessMealCategory()
       setAiResults(result.meals.map((m) => ({ ...m, category: m.category ?? fallback })))
       setAiSkipped(result.skipped)
-      notify(`${result.meals.length}品を読み取りました。確認して追加してください`, 'success')
+      notify(
+        result.fallbackModel
+          ? `混雑のため${result.fallbackModel}で読み取りました（${result.meals.length}品）。確認して追加してください`
+          : `${result.meals.length}品を読み取りました。確認して追加してください`,
+        'success',
+      )
     } finally {
       analyzingLockRef.current = false
       setIsAnalyzing(false)
@@ -451,7 +456,7 @@ export function LogTab({
                   {isAnalyzing ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      解析中（二重送信防止中）...
+                      解析中（混雑時は自動でやり直します）
                     </>
                   ) : (
                     <>
