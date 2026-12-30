@@ -6,6 +6,7 @@ import type {
   DailyRecord,
   ExerciseEntry,
   FavoriteMeal,
+  UserPrefs,
   MealCategory,
   MealEntry,
   TabId,
@@ -20,7 +21,9 @@ import {
   loadState,
   saveState,
   stripSampleData,
+  downloadJsonBackup,
 } from './lib/storage'
+import { shouldRemindBackup, snoozeBackupReminder } from './lib/backup'
 import { BottomNav } from './components/BottomNav'
 import { HomeTab } from './components/HomeTab'
 import { LogTab } from './components/LogTab'
@@ -51,6 +54,8 @@ function RoadmapLoadError() {
   )
 }
 
+const EMPTY_PREFS: UserPrefs = { customStaples: [], hiddenStaples: [] }
+
 export function App() {
   const [state, setState] = useState<AppState>(() => loadState())
   const [activeTab, setActiveTab] = useState<TabId>('home')
@@ -65,12 +70,12 @@ export function App() {
     }
   }, [])
 
-  const notify = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
+  const notify = useCallback((text: string, tone: ToastMessage['tone'] = 'info', action?: ToastMessage['action']) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-    setToast({ id: Date.now(), text, tone })
+    setToast({ id: Date.now(), text, tone, action })
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null)
-    }, 2800)
+    }, action ? 6000 : 2800)
   }, [])
 
   useEffect(() => {
@@ -219,9 +224,28 @@ export function App() {
           },
         }
       })
+      return entry.id
     },
     [selectedDate],
   )
+
+  const handleQuickMeal = useCallback(
+    (meal: Omit<MealEntry, 'id' | 'createdAt'>) => {
+      const date = selectedDate
+      const id = handleAddMeal(meal)
+      notify(`${meal.name} を記録しました`, 'success', {
+        label: '取り消す',
+        run: () =>
+          updateDayRecord(date, (prev) => ({ ...prev, meals: prev.meals.filter((m) => m.id !== id) })),
+      })
+    },
+    [selectedDate, handleAddMeal, updateDayRecord, notify],
+  )
+
+  const prefs = state.prefs ?? EMPTY_PREFS
+  const handleChangePrefs = useCallback((patch: Partial<UserPrefs>) => {
+    setState((prev) => ({ ...prev, prefs: { ...EMPTY_PREFS, ...prev.prefs, ...patch } }))
+  }, [])
 
   const handleUpdateMeal = useCallback(
     (mealId: string, patch: Partial<Omit<MealEntry, 'id' | 'createdAt'>>) => {
@@ -263,22 +287,6 @@ export function App() {
     }))
     notify(`前日の食事 ${copied.length}件をコピーしました`, 'success')
   }, [yesterdayRecord, selectedDate, updateDayRecord, notify])
-
-  const handleAddFavoriteToDay = useCallback(
-    (fav: FavoriteMeal) => {
-      handleAddMeal({
-        name: fav.name,
-        kcal: fav.kcal,
-        protein: fav.protein,
-        fat: fav.fat,
-        carbs: fav.carbs,
-        category: fav.category,
-        source: 'favorite',
-      })
-      notify(`${fav.name} を追加しました`, 'success')
-    },
-    [handleAddMeal, notify],
-  )
 
   const handleRemoveFavorite = useCallback(
     (favId: string) => {
@@ -370,14 +378,15 @@ export function App() {
 
   const handleImportState = useCallback(
     (nextState: AppState, summaryText: string) => {
-      setState(nextState)
+      // 古いバックアップには表示の好みがないので、今の設定を残す
+      setState((prev) => ({ ...nextState, prefs: nextState.prefs ?? prev.prefs }))
       notify(summaryText, 'success')
     },
     [notify],
   )
 
   const handleResetBlank = useCallback(() => {
-    setState((prev) => createBlankState(prev.profile, prev.settings))
+    setState((prev) => ({ ...createBlankState(prev.profile, prev.settings), prefs: prev.prefs }))
     notify('記録を空にしてスタートしました', 'info')
   }, [notify])
 
@@ -387,6 +396,7 @@ export function App() {
       return {
         ...sample,
         settings: prev.settings,
+        prefs: prev.prefs,
       }
     })
     setSelectedDate(getTodayKey())
@@ -405,12 +415,12 @@ export function App() {
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-bold tracking-tight text-slate-900">MintBody</span>
-                <span className="rounded-full bg-emerald-100/80 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">
+                <span className="rounded-full bg-emerald-100/80 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800">
                   v2
                 </span>
               </div>
               {state.isSampleData && (
-                <p className="text-[10px] font-medium text-emerald-700/80">
+                <p className="text-xs font-medium text-emerald-700/80">
                   デモデータ表示中（設定から初期化可）
                 </p>
               )}
@@ -422,7 +432,7 @@ export function App() {
             type="button"
             onClick={() => setSettingsOpen(true)}
             aria-label="設定とバックアップを開く"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#e0eae4] bg-white px-3 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,41,31,0.03)] transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 active:scale-95"
+            className="inline-flex h-9 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border border-[#e0eae4] bg-white px-3 text-xs font-semibold text-slate-700 shadow-[0_1px_2px_rgba(15,41,31,0.03)] transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 active:scale-95"
           >
             <Settings className="h-4 w-4 text-emerald-600" />
             <span>設定</span>
@@ -444,6 +454,17 @@ export function App() {
             onUpdateCondition={handleUpdateCondition}
             onQuickAddExercise={handleQuickAddExercise}
             onAutoAdjustTargetDate={handleAutoAdjustTargetDate}
+            prefs={prefs}
+            onChangePrefs={handleChangePrefs}
+            needsBackup={shouldRemindBackup(state)}
+            onBackup={() => {
+              downloadJsonBackup(state)
+              notify('バックアップを保存しました', 'success')
+            }}
+            onSnoozeBackup={() => {
+              snoozeBackupReminder()
+              notify('3日後にもう一度お知らせします', 'info')
+            }}
             recordSection={
             <LogTab
               key={selectedDate}
@@ -460,7 +481,9 @@ export function App() {
               onDeleteMeal={handleDeleteMeal}
               onCopyYesterdayMeals={handleCopyYesterdayMeals}
               onToggleFavoriteMeal={handleToggleFavoriteMeal}
-              onAddFavoriteToDay={handleAddFavoriteToDay}
+              prefs={prefs}
+                onChangePrefs={handleChangePrefs}
+                onQuickMeal={handleQuickMeal}
               onRemoveFavorite={handleRemoveFavorite}
               onAddExercise={handleAddExercise}
               onDeleteExercise={handleDeleteExercise}
@@ -509,7 +532,7 @@ export function App() {
         />
       )}
 
-      <Toast toast={toast} />
+      <Toast toast={toast} onDone={() => setToast(null)} />
     </div>
   )
 }

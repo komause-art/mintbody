@@ -1,3 +1,4 @@
+import { markBackupDone } from './backup'
 import { CONDITION_TAGS } from '../types'
 import type {
   AppState,
@@ -8,6 +9,7 @@ import type {
   MealCategory,
   MealEntry,
   UserProfile,
+  UserPrefs,
 } from '../types'
 import { addDays, diffDays, getTodayKey, isValidDateKey } from './dates'
 import { DEFAULT_GEMINI_MODEL, normalizeGeminiModel } from './gemini'
@@ -87,7 +89,7 @@ export function createSampleState(todayKey = getTodayKey()): AppState {
     } else if (i === 11) {
       rec.conditionScore = 3
       rec.conditionTags = ['ストレス', '睡眠不足']
-      rec.conditionNote = '締め切り前で間食が欲しくなった'
+      rec.conditionNote = '締め切り前でおやつが欲しくなった'
     } else if (i === 14) {
       rec.conditionScore = 5
       rec.conditionTags = ['快腸', '運動あり']
@@ -313,6 +315,7 @@ export function downloadJsonBackup(state: AppState, includeApiKey = false): stri
   link.download = filename
   document.body.appendChild(link)
   link.click()
+  markBackupDone()
   document.body.removeChild(link)
   URL.revokeObjectURL(url)
   return filename
@@ -458,9 +461,35 @@ export function validateAndNormalizeState(
       records,
       favorites,
       isSampleData: Boolean(obj.isSampleData),
+      prefs: normalizePrefs(obj.prefs),
     },
     recordCount: Object.keys(records).length,
     favoriteCount: favorites.length,
+  }
+}
+
+function normalizePrefs(raw: unknown): UserPrefs | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  const customStaples = Array.isArray(r.customStaples)
+    ? r.customStaples
+        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+        .filter((c) => isMealCategory(c.category) && typeof c.name === 'string' && c.name.trim() !== '')
+        .map((c) => ({
+          category: c.category as MealCategory,
+          name: (c.name as string).trim(),
+          kcal: Math.round(clampNum(c.kcal, 0, 10000, 0)),
+          protein: round1(clampNum(c.protein, 0, 500, 0)),
+          fat: round1(clampNum(c.fat, 0, 500, 0)),
+          carbs: round1(clampNum(c.carbs, 0, 1000, 0)),
+        }))
+    : []
+  return {
+    exerciseMenu: typeof r.exerciseMenu === 'string' ? r.exerciseMenu : undefined,
+    customStaples,
+    hiddenStaples: Array.isArray(r.hiddenStaples)
+      ? r.hiddenStaples.filter((h): h is string => typeof h === 'string')
+      : [],
   }
 }
 

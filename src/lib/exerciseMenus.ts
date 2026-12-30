@@ -23,7 +23,6 @@ export const EXERCISE_MENUS: readonly ExerciseMenu[] = [
 
 export const DEFAULT_MENU_NAME = 'ウォーキング'
 const FULL_GOAL_MINUTES = 30
-const STORAGE_KEY = 'mintbody_exercise_menu'
 
 export function getExerciseMenus(age: number): readonly ExerciseMenu[] {
   return age >= 65 ? EXERCISE_MENUS.filter((m) => !m.intense) : EXERCISE_MENUS
@@ -33,27 +32,17 @@ export function findExerciseMenu(menus: readonly ExerciseMenu[], name: string): 
   return menus.find((m) => m.name === name) ?? menus.find((m) => m.name === DEFAULT_MENU_NAME)!
 }
 
-/** どれか1メニューを規定時間こなすか、合計30分以上動けば達成。 */
-export function isExerciseGoalAchieved(exercises: ExerciseEntry[], menus: readonly ExerciseMenu[]): boolean {
+/** 達成の根拠を返す（メニュー名か「合計N分」）。未達成なら null。 */
+export function achievedBy(
+  exercises: ExerciseEntry[],
+  menus: readonly ExerciseMenu[],
+  selectedName?: string,
+): string | null {
+  const done = (m: ExerciseMenu) =>
+    exercises.filter((e) => e.name === m.name).reduce((s, e) => s + e.minutes, 0) >= m.minutes
+  const ordered = [...menus].sort((a, b) => Number(b.name === selectedName) - Number(a.name === selectedName))
+  const menu = ordered.find(done)
+  if (menu) return menu.name
   const total = exercises.reduce((s, e) => s + e.minutes, 0)
-  if (total >= FULL_GOAL_MINUTES) return true
-  return menus.some(
-    (m) => exercises.filter((e) => e.name === m.name).reduce((s, e) => s + e.minutes, 0) >= m.minutes,
-  )
-}
-
-export function loadSelectedMenuName(): string {
-  try {
-    return localStorage.getItem(STORAGE_KEY) ?? DEFAULT_MENU_NAME
-  } catch {
-    return DEFAULT_MENU_NAME
-  }
-}
-
-export function saveSelectedMenuName(name: string): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, name)
-  } catch {
-    // 保存できなくても、この画面の選択は有効
-  }
+  return total >= FULL_GOAL_MINUTES ? `合計${total}分` : null
 }

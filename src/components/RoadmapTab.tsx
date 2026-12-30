@@ -77,7 +77,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
               ロードマップ
             </h1>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 tabular-nums">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 tabular-nums">
             <CalendarDays className="h-3 w-3" />
             あと {summary.daysRemaining}日
           </span>
@@ -121,11 +121,11 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-slate-900">体重・7日移動平均・理論目標</h2>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               日々の水分変動に惑わされず、太い緑線の流れを確認しましょう
             </p>
           </div>
-          <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-semibold">
+          <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-semibold">
             {([
               { id: 30, label: '30日' },
               { id: 90, label: '90日' },
@@ -148,7 +148,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
         </div>
 
         {/* Custom Clean Legend */}
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-slate-600">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-slate-600">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-1 w-4 rounded-full bg-emerald-600" />
             7日移動平均（太線）
@@ -233,7 +233,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
           )}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#f4faf6] px-3 py-2 text-[11px] text-slate-600 tabular-nums">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#f4faf6] px-3 py-2 text-xs text-slate-600 tabular-nums">
           <span>
             目標日：<strong className="font-semibold text-slate-800">{formatFullDateJP(profile.targetDate)}</strong>
           </span>
@@ -250,7 +250,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
             <Tag className="h-4 w-4 text-emerald-600" />
             <h2 className="text-sm font-bold text-slate-900">体調コンテキストの振り返り</h2>
           </div>
-          <span className="text-[11px] text-slate-400 tabular-nums">{historyRows.length}件</span>
+          <span className="text-xs text-slate-400 tabular-nums">{historyRows.length}件</span>
         </div>
 
         <div className="flex flex-wrap gap-1.5 pb-1">
@@ -305,7 +305,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
                             {row.weight.toFixed(1)}kg
                             {row.weightDelta !== undefined && (
                               <span
-                                className={`ml-1 text-[11px] font-semibold ${
+                                className={`ml-1 text-xs font-semibold ${
                                   row.weightDelta < 0
                                     ? 'text-emerald-600'
                                     : row.weightDelta > 0
@@ -320,7 +320,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
                           </span>
                         )}
                         {scoreLabel && (
-                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">
                             体調：{scoreLabel}
                           </span>
                         )}
@@ -331,7 +331,7 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
                           {row.conditionTags.map((t) => (
                             <span
                               key={t}
-                              className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-100"
+                              className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100"
                             >
                               {t}
                             </span>
@@ -340,14 +340,14 @@ export function RoadmapTab({ records, profile, onJumpToDate }: RoadmapTabProps) 
                       )}
 
                       {row.conditionNote && (
-                        <p className="text-[11px] text-slate-500">{row.conditionNote}</p>
+                        <p className="text-xs text-slate-500">{row.conditionNote}</p>
                       )}
                     </div>
 
                     <button
                       type="button"
                       onClick={() => onJumpToDate(row.date)}
-                      className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-50"
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-lg px-2 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
                     >
                       開く
                       <ArrowUpRight className="h-3.5 w-3.5" />
@@ -384,14 +384,14 @@ function KpiTile({
           : 'border-[#e8efeb] bg-[#f8fbf9]'
       }`}
     >
-      <div className="text-[10px] font-medium text-slate-500">{label}</div>
+      <div className="text-xs font-medium text-slate-500">{label}</div>
       <div className="mt-1 flex items-baseline gap-0.5 tabular-nums">
         <span className={`text-lg font-bold tracking-tight ${highlight ? 'text-emerald-800' : 'text-slate-900'}`}>
           {value}
         </span>
-        <span className="text-[11px] font-medium text-slate-400">{unit}</span>
+        <span className="text-xs font-medium text-slate-400">{unit}</span>
       </div>
-      {sub && <div className="mt-0.5 text-[10px] text-slate-400 tabular-nums">{sub}</div>}
+      {sub && <div className="mt-0.5 text-xs text-slate-400 tabular-nums">{sub}</div>}
     </div>
   )
 }
@@ -433,7 +433,7 @@ function CustomRoadmapTooltip({
           {p.conditionTags.map((tag) => (
             <span
               key={tag}
-              className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700"
+              className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700"
             >
               {tag}
             </span>

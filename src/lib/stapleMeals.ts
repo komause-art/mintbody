@@ -1,6 +1,6 @@
 import type { MealCategory } from '../types'
 
-/** タップで記録できる定番の食事。数値は一般的な1人前の目安。 */
+/** タップで記録できる定番の食事。ご飯・納豆・ヨーグルト・バナナ・牛乳・りんごは食品成分表（八訂）基準、料理は一般的な1人前の目安。 */
 export interface StapleMeal {
   name: string
   kcal: number
@@ -19,10 +19,10 @@ export const STAPLE_MEALS: Record<MealCategory, readonly StapleMeal[]> = {
     m('食パン1枚（6枚切り）', 149, 5.3, 2.5, 27.8),
     m('味噌汁', 40, 3, 1.2, 4.5),
     m('目玉焼き1個', 90, 6.2, 6.8, 0.3),
-    m('納豆1パック', 85, 7.4, 4.5, 5.4),
-    m('ヨーグルト（100g）', 60, 3.6, 3, 4.9),
-    m('バナナ1本', 90, 1.1, 0.2, 22),
-    m('牛乳（コップ1杯）', 122, 6.6, 7.6, 9.6),
+    m('納豆1パック', 83, 7.4, 4.5, 5.4),
+    m('ヨーグルト（100g）', 56, 3.6, 3, 4.9),
+    m('バナナ1本', 93, 1.1, 0.2, 22.5),
+    m('牛乳（コップ1杯）', 126, 6.8, 7.8, 9.9),
   ],
   lunch: [
     m('おにぎり1個（鮭）', 180, 5, 1.5, 36),
@@ -50,7 +50,7 @@ export const STAPLE_MEALS: Record<MealCategory, readonly StapleMeal[]> = {
     m('せんべい2枚', 110, 2, 0.5, 24),
     m('アイスクリーム1個', 220, 4, 12, 24),
     m('菓子パン1個', 350, 7, 12, 52),
-    m('りんご（半分）', 70, 0.1, 0.2, 19),
+    m('りんご（半分）', 66, 0.1, 0.3, 19.4),
     m('素焼きナッツ（ひと握り）', 150, 5, 13, 5),
     m('カフェラテ', 130, 6.5, 7, 10),
   ],
@@ -61,4 +61,21 @@ export function guessMealCategory(hour = new Date().getHours()): MealCategory {
   if (hour >= 11 && hour < 15) return 'lunch'
   if (hour >= 17 && hour < 23) return 'dinner'
   return 'snack'
+}
+
+export const PORTIONS = [
+  { label: '半分', factor: 0.5, suffix: '（半分）' },
+  { label: '普通', factor: 1, suffix: '' },
+  { label: '大盛り', factor: 1.3, suffix: '（大盛り）' },
+] as const
+
+export function scaleMeal(meal: StapleMeal, factor: number, suffix: string): StapleMeal {
+  const r = (n: number) => Math.round(n * factor * 10) / 10
+  return {
+    name: meal.name + suffix,
+    kcal: Math.round(meal.kcal * factor),
+    protein: r(meal.protein),
+    fat: r(meal.fat),
+    carbs: r(meal.carbs),
+  }
 }

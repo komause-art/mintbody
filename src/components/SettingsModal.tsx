@@ -166,7 +166,7 @@ export function SettingsModal({
             <h2 id="settings-modal-title" className="text-base font-bold text-slate-900">
               設定・バックアップ
             </h2>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-400">
               プロフィール・Gemini APIキー・JSONバックアップ
             </p>
           </div>
@@ -192,7 +192,7 @@ export function SettingsModal({
                 記録データはブラウザ（localStorage）に保存されます。機種変更やキャッシュ削除に備え、定期的にJSONバックアップを保存してください。
               </p>
 
-              <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-slate-500 select-none">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-500 select-none">
                 <input
                   type="checkbox"
                   checked={includeApiKeyInExport}
@@ -341,7 +341,7 @@ export function SettingsModal({
                 </div>
               )}
 
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-400">
                 ※ APIキーはこの端末のブラウザ内（localStorage）にのみ保存され、Gemini APIへの通信以外には送信されません。
               </p>
             </div>
@@ -481,7 +481,7 @@ export function SettingsModal({
                     onClick={() =>
                       setProfile({ ...profile, targetDate: previewSummary.recommendedSafeTargetDate })
                     }
-                    className="mt-1.5 inline-flex w-full items-center justify-center rounded-lg bg-amber-100 px-3 py-1.5 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-200"
+                    className="mt-1.5 inline-flex w-full items-center justify-center rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-200"
                   >
                     安全な目標日（{formatShortDate(previewSummary.recommendedSafeTargetDate)}）に自動調整
                   </button>
@@ -569,7 +569,7 @@ export function SettingsModal({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-medium text-slate-500">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
       {children}
     </label>
   )

@@ -1,9 +1,9 @@
 import { ACTIVITY_LEVELS } from '../types'
 import type { ActivityLevel, DailyRecord, Gender, UserProfile } from '../types'
 import { addDays, diffDays, getTodayKey } from './dates'
+import { getExerciseMenus } from './exerciseMenus'
 
 export const KCAL_PER_KG = 7200
-export const MAX_REALISTIC_SINGLE_BURN_KCAL = 400
 
 export interface EffectiveWeightInfo {
   weight: number
@@ -137,16 +137,15 @@ export interface ExerciseRecommendation {
 }
 
 /**
- * Generates realistic exercise suggestions based on current latest weight and remaining kcal.
- * When remainingBurnKcal > 400, avoids prescribing marathon sessions and instead suggests
- * a realistic 30-min session + gentle meal adjustment.
+ * 30分以下のメニューから提案する（年齢条件は1日の目標と同じ）。
+ * 1回で足りない場合は、いちばん消費の大きい1回分＋食事で調整する。
  */
 export function buildExerciseRecommendation(
   remainingBurnKcal: number,
   weightKg: number,
+  age = 30,
 ): ExerciseRecommendation {
   const safeWeight = Math.max(30, weightKg)
-  const walk30Kcal = calculateExerciseKcal(3.5, safeWeight, 30)
 
   if (remainingBurnKcal <= 0) {
     return {
@@ -161,44 +160,26 @@ export function buildExerciseRecommendation(
     }
   }
 
-  if (remainingBurnKcal > MAX_REALISTIC_SINGLE_BURN_KCAL) {
-    const mealAdjustmentKcal = Math.max(0, Math.round(remainingBurnKcal - walk30Kcal))
-    return {
-      mode: 'split',
-      remainingBurnKcal: Math.round(remainingBurnKcal),
-      suggestedName: 'ウォーキング',
-      suggestedMinutes: 30,
-      suggestedKcal: walk30Kcal,
-      mealAdjustmentKcal,
-      headline: '無理のない1回分＋食事でゆるやかに調整',
-      message: `残り約${Math.round(remainingBurnKcal).toLocaleString()} kcalを1回の運動で消費するのは負担が大きめです。まずは現実的な1回分「ウォーキング30分（約${walk30Kcal} kcal）」に留め、残り約${mealAdjustmentKcal.toLocaleString()} kcalは夕食や翌日の食事で調整しましょう。`,
-    }
-  }
-
-  // Pick a friendly realistic activity fitting in 15-45 minutes
-  let name = 'ウォーキング'
-  let mets = 3.5
-  if (remainingBurnKcal >= 260) {
-    name = '早歩き・ジョギング'
-    mets = 6.0
-  } else if (remainingBurnKcal >= 170) {
-    name = '早歩き'
-    mets = 4.5
-  }
-
-  const rawMinutes = (remainingBurnKcal / (mets * safeWeight)) * 60
-  const suggestedMinutes = Math.min(60, Math.max(10, Math.round(rawMinutes / 5) * 5))
-  const suggestedKcal = calculateExerciseKcal(mets, safeWeight, suggestedMinutes)
+  const options = getExerciseMenus(age).map((m) => ({
+    ...m,
+    kcal: calculateExerciseKcal(m.mets, safeWeight, m.minutes),
+  }))
+  const over = Math.round(remainingBurnKcal)
+  const enough = options.find((m) => m.kcal >= over)
+  const pick = enough ?? options.reduce((a, b) => (b.kcal > a.kcal ? b : a))
+  const mealAdjustmentKcal = Math.max(0, over - pick.kcal)
 
   return {
-    mode: 'single',
-    remainingBurnKcal: Math.round(remainingBurnKcal),
-    suggestedName: name,
-    suggestedMinutes,
-    suggestedKcal,
-    mealAdjustmentKcal: Math.max(0, Math.round(remainingBurnKcal - suggestedKcal)),
-    headline: `${name} ${suggestedMinutes}分でちょうど目標ライン`,
-    message: `現在の体重（${round1(safeWeight)}kg）なら、${name} ${suggestedMinutes}分で約${suggestedKcal} kcalを無理なく消費できます。`,
+    mode: enough ? 'single' : 'split',
+    remainingBurnKcal: over,
+    suggestedName: pick.name,
+    suggestedMinutes: pick.minutes,
+    suggestedKcal: pick.kcal,
+    mealAdjustmentKcal,
+    headline: enough ? `${pick.name} ${pick.minutes}分で目標ライン` : '無理のない1回分＋食事でゆるやかに調整',
+    message: enough
+      ? `${pick.name} ${pick.minutes}分で約${pick.kcal} kcalを消費できます。`
+      : `残り約${over.toLocaleString()} kcalは1回の運動では大きめです。「${pick.name}${pick.minutes}分（約${pick.kcal} kcal）」にして、残り約${mealAdjustmentKcal.toLocaleString()} kcalは食事で調整しましょう。`,
   }
 }
 
