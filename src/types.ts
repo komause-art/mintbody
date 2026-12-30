@@ -24,10 +24,10 @@ export const CONDITION_TAGS: readonly ConditionTag[] = [
 ] as const
 
 export const MEAL_CATEGORIES: readonly { id: MealCategory; label: string }[] = [
-  { id: 'breakfast', label: '朝食' },
-  { id: 'lunch', label: '昼食' },
-  { id: 'dinner', label: '夕食' },
-  { id: 'snack', label: '間食' },
+  { id: 'breakfast', label: '朝ごはん' },
+  { id: 'lunch', label: '昼ごはん' },
+  { id: 'dinner', label: '夕ごはん' },
+  { id: 'snack', label: 'おやつ' },
 ] as const
 
 export const ACTIVITY_LEVELS: readonly {
@@ -112,6 +112,23 @@ export interface AppSettings {
   geminiModel: string
 }
 
+export interface CustomStaple {
+  category: MealCategory
+  name: string
+  kcal: number
+  protein: number
+  fat: number
+  carbs: number
+}
+
+/** 表示の好み。JSONバックアップに含める。 */
+export interface UserPrefs {
+  exerciseMenu?: string
+  customStaples: CustomStaple[]
+  /** 非表示にした定番（"category:name"） */
+  hiddenStaples: string[]
+}
+
 export interface AppState {
   version: 2
   profile: UserProfile
@@ -119,6 +136,7 @@ export interface AppState {
   records: Record<string, DailyRecord>
   favorites: FavoriteMeal[]
   isSampleData?: boolean
+  prefs?: UserPrefs
 }
 
 export interface ParsedMealSuggestion {

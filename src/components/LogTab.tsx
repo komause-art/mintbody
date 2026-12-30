@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import {
   AlertCircle,
   Camera,
-  Copy,
   Dumbbell,
   Loader2,
   Pencil,
@@ -20,10 +19,11 @@ import type {
   FavoriteMeal,
   MealCategory,
   MealEntry,
+  UserPrefs,
   ParsedMealSuggestion,
   UserProfile,
 } from '../types'
-import { addDays, formatShortDate } from '../lib/dates'
+import { formatShortDate } from '../lib/dates'
 import { analyzeMealWithGemini, resizeImageToJpeg } from '../lib/gemini'
 import type { ResizedImageResult } from '../lib/gemini'
 import {
@@ -55,7 +55,9 @@ interface LogTabProps {
     carbs: number
     category: MealCategory
   }) => void
-  onAddFavoriteToDay: (fav: FavoriteMeal) => void
+  prefs: UserPrefs
+  onChangePrefs: (patch: Partial<UserPrefs>) => void
+  onQuickMeal: (meal: Omit<MealEntry, 'id' | 'createdAt'>) => void
   onRemoveFavorite: (favId: string) => void
   onAddExercise: (ex: Omit<ExerciseEntry, 'id' | 'createdAt'>) => void
   onDeleteExercise: (exId: string) => void
@@ -66,6 +68,11 @@ interface LogTabProps {
 function isSameMealAsFav(meal: { name: string; kcal: number }, fav: FavoriteMeal): boolean {
   return meal.name.trim().toLowerCase() === fav.name.trim().toLowerCase() && meal.kcal === fav.kcal
 }
+
+const toggleClass = (open: boolean) =>
+  `flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold ${
+    open ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600'
+  }`
 
 export function LogTab({
   selectedDate,
@@ -81,7 +88,9 @@ export function LogTab({
   onDeleteMeal,
   onCopyYesterdayMeals,
   onToggleFavoriteMeal,
-  onAddFavoriteToDay,
+  prefs,
+  onChangePrefs,
+  onQuickMeal,
   onRemoveFavorite,
   onAddExercise,
   onDeleteExercise,
@@ -90,8 +99,6 @@ export function LogTab({
 }: LogTabProps) {
   const summary = calculateMetabolicSummary(allRecords, profile, selectedDate)
   const latestWeight = summary.effectiveWeight.weight
-  const yesterdayKey = addDays(selectedDate, -1)
-  const yesterdayMealsCount = yesterdayRecord?.meals.length ?? 0
 
   // Sub-section tab inside Log view for uncluttered mobile rhythm
   const [logMode, setLogMode] = useState<'meal' | 'exercise'>('meal')
@@ -105,6 +112,8 @@ export function LogTab({
   const [aiResults, setAiResults] = useState<(ParsedMealSuggestion & { category: MealCategory })[]>([])
   const [aiSkipped, setAiSkipped] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [aiOpen, setAiOpen] = useState(false)
+  const [manualOpen, setManualOpen] = useState(false)
 
   // Manual meal form state
   const [editingMealId, setEditingMealId] = useState<string | null>(null)
@@ -235,6 +244,7 @@ export function LogTab({
   }
 
   const startEditMeal = (meal: MealEntry) => {
+    setManualOpen(true)
     setLogMode('meal')
     setEditingMealId(meal.id)
     setMealName(meal.name)
@@ -245,7 +255,9 @@ export function LogTab({
     setMealCategory(meal.category)
     setMealSource(meal.source)
     setAlsoFavorite(false)
-    document.getElementById('manual-meal-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    window.setTimeout(() => {
+      document.getElementById('manual-meal-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 0)
   }
 
   const handleSelectExercisePreset = (name: string, mets: number, defaultMinutes: number) => {
@@ -314,78 +326,31 @@ export function LogTab({
 
       {logMode === 'meal' ? (
         <>
-          <StapleMealPicker meals={record.meals} onAddMeal={(meal) => onAddMeal(meal)} onDeleteMeal={onDeleteMeal} />
+          <StapleMealPicker
+            meals={record.meals}
+            favorites={favorites}
+            prefs={prefs}
+            yesterdayCount={yesterdayRecord?.meals.length ?? 0}
+            onChangePrefs={onChangePrefs}
+            onQuickMeal={onQuickMeal}
+            onDeleteMeal={onDeleteMeal}
+            onRemoveFavorite={onRemoveFavorite}
+            onCopyYesterday={onCopyYesterdayMeals}
+          />
 
-          {/* Requirement #5: Zero-friction Actions (Copy Yesterday + Favorites 1-tap) */}
-          <section className="app-card p-4 space-y-3.5" aria-label="クイック入力">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-slate-900">かんたん再利用</h2>
-              <button
-                id="copy-yesterday-meals-btn"
-                type="button"
-                disabled={yesterdayMealsCount === 0}
-                onClick={onCopyYesterdayMeals}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
-                  yesterdayMealsCount > 0
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                    : 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
-                }`}
-              >
-                <Copy className="h-3.5 w-3.5" />
-                {yesterdayMealsCount > 0
-                  ? `昨日の食事をコピー（${yesterdayMealsCount}件）`
-                  : `前日（${formatShortDate(yesterdayKey)}）の記録なし`}
-              </button>
-            </div>
-
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                  よく食べる（1タップで追加）
-                </span>
-                <span className="text-[11px] text-slate-400 tabular-nums">{favorites.length}件</span>
-              </div>
-
-              {favorites.length === 0 ? (
-                <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-400">
-                  登録済みの食事の「☆」をタップすると、ここに並んで次回から1タップで追加できます。
-                </p>
-              ) : (
-                <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                  {favorites.map((fav) => (
-                    <div
-                      key={fav.id}
-                      className="group relative flex shrink-0 items-center rounded-xl border border-[#dfe9e3] bg-[#f7fbf9] pr-1 transition hover:border-emerald-300 hover:bg-emerald-50/70"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onAddFavoriteToDay(fav)}
-                        className="flex flex-col items-start px-3 py-2 text-left active:scale-[0.98]"
-                      >
-                        <span className="max-w-[160px] truncate text-xs font-semibold text-slate-800">
-                          {fav.name}
-                        </span>
-                        <span className="mt-0.5 text-[10px] font-medium text-emerald-700 tabular-nums">
-                          ＋ {fav.kcal} kcal
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveFavorite(fav.id)}
-                        aria-label={`${fav.name}をお気に入りから削除`}
-                        className="rounded-lg p-1 text-slate-300 transition hover:bg-white hover:text-rose-500"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" id="toggle-ai" aria-expanded={aiOpen} onClick={() => setAiOpen(!aiOpen)} className={toggleClass(aiOpen)}>
+              <Sparkles className="h-3.5 w-3.5" />
+              AIで入力
+            </button>
+            <button type="button" id="toggle-manual" aria-expanded={manualOpen} onClick={() => setManualOpen(!manualOpen)} className={toggleClass(manualOpen)}>
+              <Plus className="h-3.5 w-3.5" />
+              手で入力
+            </button>
+          </div>
 
           {/* Requirement #2: Robust AI Meal Analyzer */}
+          {aiOpen && (
           <section className="app-card p-4 space-y-3" aria-label="AI食事解析">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -394,7 +359,7 @@ export function LogTab({
                 </div>
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">AIでカロリー推定</h2>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-xs text-slate-400">
                     写真自動リサイズ（長辺800px JPEG）対応
                   </p>
                 </div>
@@ -403,7 +368,7 @@ export function LogTab({
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700"
+                  className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700"
                 >
                   APIキー設定
                 </button>
@@ -437,7 +402,7 @@ export function LogTab({
                     alt="解析する食事写真"
                     className="h-14 w-14 shrink-0 rounded-lg object-cover"
                   />
-                  <div className="min-w-0 flex-1 text-[11px] text-slate-600 tabular-nums">
+                  <div className="min-w-0 flex-1 text-xs text-slate-600 tabular-nums">
                     <div className="font-semibold text-emerald-800">リサイズ済み JPEG</div>
                     <div>
                       {aiImage.width}×{aiImage.height}px ・ {aiImage.sizeKb}KB
@@ -498,7 +463,7 @@ export function LogTab({
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <p className="font-medium leading-relaxed">{aiError.message}</p>
                     {aiError.rawSnippet && (
-                      <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-rose-200/80 bg-white/80 p-2 font-mono text-[10px] text-rose-800">
+                      <pre className="max-h-24 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-rose-200/80 bg-white/80 p-2 font-mono text-xs text-rose-800">
                         {aiError.rawSnippet}
                       </pre>
                     )}
@@ -562,8 +527,10 @@ export function LogTab({
               </div>
             )}
           </section>
+          )}
 
           {/* Manual Meal Entry / Edit Form */}
+          {manualOpen && (
           <form
             id="manual-meal-form"
             onSubmit={handleMealSubmit}
@@ -622,7 +589,7 @@ export function LogTab({
                   onChange={(e) => setMealKcal(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-10 text-right text-sm font-semibold text-slate-900 tabular-nums placeholder:font-normal placeholder:text-slate-400 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
                 />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
                   kcal
                 </span>
               </div>
@@ -655,6 +622,7 @@ export function LogTab({
               </button>
             </div>
           </form>
+          )}
 
           {/* Meal List for Selected Date */}
           <section className="app-card p-4 space-y-2.5" aria-label="登録済みの食事一覧">
@@ -681,19 +649,19 @@ export function LogTab({
                     <li key={meal.id} className="flex items-start justify-between gap-2 py-3 first:pt-1 last:pb-1">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">
                             {catLabel}
                           </span>
                           <span className="truncate text-sm font-semibold text-slate-800">
                             {meal.name}
                           </span>
                           {meal.source === 'ai' && (
-                            <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">
                               AI
                             </span>
                           )}
                           {meal.source === 'copied' && (
-                            <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700">
+                            <span className="rounded-md bg-teal-50 px-1.5 py-0.5 text-xs font-semibold text-teal-700">
                               コピー
                             </span>
                           )}
@@ -702,7 +670,7 @@ export function LogTab({
                           <strong className="font-semibold text-slate-800">
                             {meal.kcal.toLocaleString()} kcal
                           </strong>
-                          <span className="ml-2 text-[11px] text-slate-400">
+                          <span className="ml-2 text-xs text-slate-400">
                             P {meal.protein}g・F {meal.fat}g・C {meal.carbs}g
                           </span>
                         </p>
@@ -753,7 +721,7 @@ export function LogTab({
           <form onSubmit={handleExerciseSubmit} className="app-card p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900">運動を記録</h2>
-              <span className="text-[11px] text-slate-400 tabular-nums">
+              <span className="text-xs text-slate-400 tabular-nums">
                 体重 {latestWeight}kg で自動換算
               </span>
             </div>
@@ -796,7 +764,7 @@ export function LogTab({
                   onChange={(e) => handleExMinutesChange(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-8 text-right text-sm font-semibold tabular-nums outline-none focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
                 />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
                   分
                 </span>
               </div>
@@ -810,7 +778,7 @@ export function LogTab({
                   onChange={(e) => setExKcal(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-10 text-right text-sm font-semibold tabular-nums outline-none focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
                 />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
                   kcal
                 </span>
               </div>
@@ -886,7 +854,7 @@ function MiniNumberField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[10px] font-medium text-slate-400">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-slate-400">{label}</span>
       <input
         type="number"
         step="0.1"

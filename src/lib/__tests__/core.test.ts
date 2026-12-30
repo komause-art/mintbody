@@ -71,7 +71,7 @@ describe('weight-linked metabolism & safety guard (Requirements #7 & #10)', () =
 })
 
 describe('realistic exercise recommendation (Requirement #8)', () => {
-  it('switches to split 30-min walk + meal adjustment when remaining kcal > 400', () => {
+  it('switches to split 30-min walk + meal adjustment when no menu of 30 minutes is enough', () => {
     const rec = buildExerciseRecommendation(560, 62)
     expect(rec.mode).toBe('split')
     expect(rec.suggestedMinutes).toBe(30)
@@ -79,10 +79,10 @@ describe('realistic exercise recommendation (Requirement #8)', () => {
     expect(rec.message).toContain('食事')
   })
 
-  it('returns single session recommendation when remaining kcal <= 400', () => {
-    const rec = buildExerciseRecommendation(180, 62)
+  it('returns single session recommendation when one menu of 30 minutes or less is enough', () => {
+    const rec = buildExerciseRecommendation(90, 62)
     expect(rec.mode).toBe('single')
-    expect(rec.suggestedMinutes).toBeLessThanOrEqual(60)
+    expect(rec.suggestedMinutes).toBeLessThanOrEqual(30)
   })
 
   it('returns achieved state when remaining kcal <= 0', () => {

@@ -40,7 +40,7 @@ export function DateNavigator({ selectedDate, onChange, hasRecord }: DateNavigat
             )}
           </div>
           {(label === '今日' || label === '昨日' || label === '一昨日') && (
-            <div className="text-[11px] font-medium text-slate-400 tabular-nums">{subLabel}</div>
+            <div className="text-xs font-medium text-slate-400 tabular-nums">{subLabel}</div>
           )}
         </div>
 
@@ -49,7 +49,7 @@ export function DateNavigator({ selectedDate, onChange, hasRecord }: DateNavigat
             id="date-jump-today-btn"
             type="button"
             onClick={() => onChange(todayKey)}
-            className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100 active:scale-95"
+            className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 active:scale-95"
           >
             <RotateCcw className="h-3 w-3" />
             今日へ

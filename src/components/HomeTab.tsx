@@ -10,15 +10,13 @@ import {
   Scale,
 } from 'lucide-react'
 import { CONDITION_LEVELS, CONDITION_TAGS } from '../types'
-import type { ConditionTag, DailyRecord, UserProfile } from '../types'
+import type { ConditionTag, DailyRecord, UserPrefs, UserProfile } from '../types'
 import { formatFullDateJP, formatShortDate, getTodayKey } from '../lib/dates'
 import { buildExerciseRecommendation, calculateExerciseKcal, calculateMetabolicSummary } from '../lib/metabolism'
 import {
   findExerciseMenu,
   getExerciseMenus,
-  isExerciseGoalAchieved,
-  loadSelectedMenuName,
-  saveSelectedMenuName,
+  achievedBy,
 } from '../lib/exerciseMenus'
 import { DateNavigator } from './DateNavigator'
 
@@ -38,6 +36,11 @@ interface HomeTabProps {
   onAutoAdjustTargetDate: (newTargetDate: string, newTargetIntake: number) => void
   /** 食事・運動の記録欄。同じ画面に続けて表示する。 */
   recordSection: React.ReactNode
+  prefs: UserPrefs
+  onChangePrefs: (patch: Partial<UserPrefs>) => void
+  needsBackup: boolean
+  onBackup: () => void
+  onSnoozeBackup: () => void
   isSampleData?: boolean
   onOpenSettings: () => void
 }
@@ -53,13 +56,19 @@ export function HomeTab({
   onQuickAddExercise,
   onAutoAdjustTargetDate,
   recordSection,
+  prefs,
+  onChangePrefs,
+  needsBackup,
+  onBackup,
+  onSnoozeBackup,
   isSampleData,
   onOpenSettings,
 }: HomeTabProps) {
   const [weightInput, setWeightInput] = useState(record.weight !== undefined ? String(record.weight) : '')
   const [noteInput, setNoteInput] = useState(record.conditionNote ?? '')
   const [weightSavedPulse, setWeightSavedPulse] = useState(false)
-  const [menuName, setMenuName] = useState(loadSelectedMenuName)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [conditionOpen, setConditionOpen] = useState(false)
 
   const summary = calculateMetabolicSummary(allRecords, profile, selectedDate)
   const intakeKcal = Math.round(record.meals.reduce((s, m) => s + m.kcal, 0))
@@ -73,9 +82,9 @@ export function HomeTab({
   // Daily exercise goal; step guide follows the MHLW 2023 physical activity guide.
   const exerciseMinutes = record.exercises.reduce((s, e) => s + e.minutes, 0)
   const menus = getExerciseMenus(profile.age)
-  const menu = findExerciseMenu(menus, menuName)
+  const menu = findExerciseMenu(menus, prefs.exerciseMenu ?? '')
   const menuKcal = calculateExerciseKcal(menu.mets, summary.effectiveWeight.weight, menu.minutes)
-  const exerciseAchieved = isExerciseGoalAchieved(record.exercises, menus)
+  const achieved = achievedBy(record.exercises, menus, menu.name)
   const stepGuide = profile.age >= 65 ? '6,000' : '8,000'
 
   const protein = Math.round(record.meals.reduce((s, m) => s + m.protein, 0) * 10) / 10
@@ -92,7 +101,7 @@ export function HomeTab({
   const ringCircumference = 2 * Math.PI * ringRadius
   const ringOffset = ringCircumference * (1 - Math.min(1, progressRatio))
 
-  const exerciseRec = buildExerciseRecommendation(overageKcal, summary.effectiveWeight.weight)
+  const exerciseRec = buildExerciseRecommendation(overageKcal, summary.effectiveWeight.weight, profile.age)
 
   const handleSaveWeight = (e: React.FormEvent) => {
     e.preventDefault()
@@ -138,7 +147,7 @@ export function HomeTab({
       />
 
       {/* Requirement #7: Safety Guard Banner with 1-tap auto-adjust (shown for current plan/today) */}
-      {selectedDate === getTodayKey() && summary.isBelowBmr && (
+      {!isSampleData && selectedDate === getTodayKey() && summary.isBelowBmr && (
         <section
           id="safety-guard-banner"
           aria-label="安全ガイド警告"
@@ -204,31 +213,196 @@ export function HomeTab({
         </section>
       )}
 
+      {needsBackup && (
+        <section id="backup-reminder" className="rounded-2xl border border-sky-200 bg-sky-50 p-3">
+          <p className="text-xs leading-relaxed text-sky-950">記録はこの端末だけに保存されています。バックアップを保存しましょう。</p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={onBackup} className="flex-1 rounded-xl bg-sky-700 py-2 text-xs font-semibold text-white">今すぐ保存</button>
+            <button type="button" onClick={onSnoozeBackup} className="rounded-xl px-3 text-xs font-semibold text-sky-800">あとで</button>
+          </div>
+        </section>
+      )}
+
+      {/* Weight Quick Entry */}
+      <section className="app-card p-4" aria-label="体重記録">
+        <form onSubmit={handleSaveWeight} className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <Scale className="h-4 w-4" />
+            </div>
+            <div>
+              <label htmlFor="home-weight-input" className="block text-xs font-semibold text-slate-700">
+                この日の体重
+              </label>
+              <span className="text-xs text-slate-400 tabular-nums">
+                目標 {profile.targetWeight} kg（残り {Math.max(0, summary.remainingWeightKg)} kg）
+              </span>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="relative">
+              <input
+                id="home-weight-input"
+                type="number"
+                step="0.1"
+                min="20"
+                max="300"
+                inputMode="decimal"
+                placeholder={String(summary.effectiveWeight.weight)}
+                value={weightInput}
+                onChange={(e) => setWeightInput(e.target.value)}
+                className="w-20 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-8 text-right text-sm font-semibold text-slate-900 tabular-nums outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+              />
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                kg
+              </span>
+            </div>
+            <button
+              id="save-weight-btn"
+              type="submit"
+              className={`flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition active:scale-95 ${
+                weightSavedPulse
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'bg-slate-900 text-white hover:bg-slate-800'
+              }`}
+            >
+              {weightSavedPulse ? <Check className="h-4 w-4" /> : '保存'}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* Requirement #9: Condition & Context Tags */}
+      <section className="app-card p-4" aria-label="体調とコンテキストタグ">
+        <button
+          id="toggle-condition"
+          type="button"
+          aria-expanded={conditionOpen}
+          onClick={() => setConditionOpen(!conditionOpen)}
+          className="flex w-full items-center justify-between"
+        >
+          <span className="text-sm font-bold text-slate-900">今日の体調</span>
+          <span className="text-xs font-semibold text-emerald-700">
+            {conditionOpen
+              ? '閉じる'
+              : record.conditionScore
+                ? `${CONDITION_LEVELS.find((l) => l.score === record.conditionScore)?.label}・変更`
+                : '記録する'}
+          </span>
+        </button>
+        {conditionOpen && (
+          <>
+
+        {/* 5-level Condition Rating */}
+        <div className="mt-3 grid grid-cols-5 gap-1.5" role="group" aria-label="体調スコア">
+          {CONDITION_LEVELS.map((lv) => {
+            const active = record.conditionScore === lv.score
+            return (
+              <button
+                key={lv.score}
+                type="button"
+                onClick={() =>
+                  onUpdateCondition({ conditionScore: active ? undefined : lv.score })
+                }
+                className={`flex flex-col items-center gap-0.5 rounded-xl border py-2 text-center transition active:scale-95 ${
+                  active
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-[0_1px_0_rgba(5,150,105,0.15)]'
+                    : 'border-slate-200/80 bg-slate-50/70 text-slate-500 hover:bg-slate-100/80'
+                }`}
+              >
+                <span className="text-sm font-bold tabular-nums">{lv.score}</span>
+                <span className="text-xs font-medium">{lv.label}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Context Tag Chips */}
+        <div className="mt-3.5">
+          <p className="mb-2 text-xs font-medium text-slate-500">コンテキストタグ</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="体調タグ選択">
+            {CONDITION_TAGS.map((tag) => {
+              const selected = record.conditionTags.includes(tag)
+              return (
+                <button
+                  key={tag}
+                  id={`tag-${tag}`}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  aria-pressed={selected}
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-95 ${
+                    selected
+                      ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50/50'
+                  }`}
+                >
+                  {selected && <Check className="h-3 w-3" />}
+                  {tag}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Optional 1-line memo */}
+        <div className="mt-3.5 flex gap-2">
+          <input
+            id="condition-note-input"
+            type="text"
+            placeholder="ひとことメモ（例：よく眠れた、塩分多めなど）"
+            value={noteInput}
+            onChange={(e) => setNoteInput(e.target.value)}
+            onBlur={() => {
+              if ((record.conditionNote ?? '') !== noteInput.trim()) {
+                onUpdateCondition({ conditionNote: noteInput.trim() || undefined })
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.currentTarget.blur()
+              }
+            }}
+            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+          />
+        </div>
+          </>
+        )}
+      </section>
       <section className="app-card p-4" aria-label="1日の目標">
         <h2 className="text-sm font-bold text-slate-900">1日の目標</h2>
         <div className="mt-2.5 grid grid-cols-2 gap-2.5">
           <div id="goal-intake" className="rounded-xl bg-[#f5faf7] p-3">
-            <p className="text-[11px] font-medium text-slate-500">食べる量</p>
+            <p className="text-xs font-medium text-slate-500">食べる量</p>
             <p className="text-xl font-bold text-slate-900 tabular-nums">
               {goalIntake.toLocaleString()}
               <span className="ml-0.5 text-xs font-medium text-slate-500">kcal</span>
             </p>
-            <p className="text-[11px] text-slate-500 tabular-nums">食べた分 {intakeKcal.toLocaleString()} kcal</p>
+            <p className="text-xs text-slate-500 tabular-nums">食べた分 {intakeKcal.toLocaleString()} kcal</p>
           </div>
           <div id="goal-exercise" className="rounded-xl bg-[#f5faf7] p-3">
-            <p className="text-[11px] font-medium text-slate-500">運動</p>
+            <p className="text-xs font-medium text-slate-500">運動</p>
             <p className="text-xl font-bold text-slate-900 tabular-nums">
               {menu.minutes}
               <span className="ml-0.5 text-xs font-medium text-slate-500">分</span>
             </p>
-            <p className="text-[11px] font-medium text-slate-700">{menu.name}</p>
-            <p className="text-[11px] text-slate-500 tabular-nums">
-              {exerciseAchieved ? `達成（${exerciseMinutes}分）` : `記録 ${exerciseMinutes}分`}・約{menuKcal}kcal
+            <p className="text-xs font-medium text-slate-700">{menu.name}</p>
+            <p className="text-xs text-slate-500 tabular-nums">
+              {achieved ? `達成：${achieved}` : `記録 ${exerciseMinutes}分`}・約{menuKcal}kcal
             </p>
           </div>
         </div>
 
-        <p className="mt-3 text-[11px] font-medium text-slate-500">運動を選ぶ（短い順）</p>
+        <button
+          id="toggle-menus"
+          type="button"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(!menuOpen)}
+          className="mt-2.5 w-full rounded-xl bg-slate-50 py-2 text-xs font-semibold text-slate-600"
+        >
+          {menuOpen ? '閉じる' : `運動を変える（${menus.length}種類・短い順）`}
+        </button>
+        {menuOpen && (
         <div className="mt-1.5 grid grid-cols-2 gap-1.5" role="group" aria-label="運動メニュー">
           {menus.map((m) => {
             const active = m.name === menu.name
@@ -238,10 +412,10 @@ export function HomeTab({
                 type="button"
                 aria-pressed={active}
                 onClick={() => {
-                  setMenuName(m.name)
-                  saveSelectedMenuName(m.name)
+                  onChangePrefs({ exerciseMenu: m.name })
+                  setMenuOpen(false)
                 }}
-                className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left text-[11px] font-medium transition active:scale-95 ${
+                className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left text-xs font-medium transition active:scale-95 ${
                   active
                     ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
                     : 'border-slate-200 bg-white text-slate-600'
@@ -253,6 +427,7 @@ export function HomeTab({
             )
           })}
         </div>
+        )}
         <p className="mt-2 text-xs leading-relaxed text-slate-600">{menu.howTo}</p>
         <button
           id="log-goal-exercise-btn"
@@ -262,13 +437,17 @@ export function HomeTab({
         >
           {menu.name} {menu.minutes}分をやったら記録する
         </button>
-        <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+        <p className="mt-2 text-xs leading-relaxed text-slate-400">
           どれか1つ、または合計30分で達成です。痛みや体調不良があるときは無理をしないでください。
         </p>
-        <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+        <p className="mt-2 text-xs leading-relaxed text-slate-400">
           食べる量は体格と目標日から計算（基礎代謝より下げません）。ふだんの生活を含め1日約{stepGuide}歩も目安です。
         </p>
       </section>
+
+      <div id="record-section" className="scroll-mt-20">
+        {recordSection}
+      </div>
 
       {/* Daily Energy Balance Hero Card */}
       <section className="app-card p-5" aria-label="今日のエネルギーバランス">
@@ -323,11 +502,11 @@ export function HomeTab({
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-[11px] font-medium text-slate-400">実質</span>
+              <span className="text-xs font-medium text-slate-400">実質</span>
               <span className="text-xl font-bold tracking-tight text-slate-900 tabular-nums">
                 {netKcal.toLocaleString()}
               </span>
-              <span className="text-[11px] font-medium text-slate-400 tabular-nums">
+              <span className="text-xs font-medium text-slate-400 tabular-nums">
                 / {goalIntake.toLocaleString()} kcal
               </span>
             </div>
@@ -338,13 +517,13 @@ export function HomeTab({
             <div className="flex items-center justify-between rounded-xl bg-[#f5faf7] px-3 py-2">
               <span className="text-xs font-medium text-slate-500">食事摂取</span>
               <span className="font-semibold text-slate-800 tabular-nums">
-                {intakeKcal.toLocaleString()} <span className="text-[11px] font-normal text-slate-400">kcal</span>
+                {intakeKcal.toLocaleString()} <span className="text-xs font-normal text-slate-400">kcal</span>
               </span>
             </div>
             <div className="flex items-center justify-between rounded-xl bg-[#f5faf7] px-3 py-2">
               <span className="text-xs font-medium text-slate-500">運動消費</span>
               <span className="font-semibold text-emerald-700 tabular-nums">
-                -{exerciseKcal.toLocaleString()} <span className="text-[11px] font-normal text-slate-400">kcal</span>
+                -{exerciseKcal.toLocaleString()} <span className="text-xs font-normal text-slate-400">kcal</span>
               </span>
             </div>
           </div>
@@ -368,7 +547,7 @@ export function HomeTab({
           </div>
           <span
             id="metabolism-weight-source"
-            className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-100 tabular-nums"
+            className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100 tabular-nums"
           >
             {summary.effectiveWeight.source === 'record' && summary.effectiveWeight.date
               ? `最新記録 ${summary.effectiveWeight.weight}kg（${formatShortDate(summary.effectiveWeight.date)}）基準`
@@ -397,11 +576,11 @@ export function HomeTab({
           <div className="min-w-0 flex-1 space-y-2">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-semibold text-emerald-700">
+                <span className="text-xs font-semibold text-emerald-700">
                   {exerciseRec.mode === 'split' ? '食べすぎた分：運動＋食事で調整' : '食べすぎた分の調整'}
                 </span>
                 {exerciseRec.mode === 'split' && (
-                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-teal-200 tabular-nums">
+                  <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-teal-700 ring-1 ring-teal-200 tabular-nums">
                     残り {exerciseRec.remainingBurnKcal.toLocaleString()} kcal
                   </span>
                 )}
@@ -433,140 +612,6 @@ export function HomeTab({
       </section>
       )}
 
-      <div id="record-section" className="scroll-mt-20">
-        {recordSection}
-      </div>
-
-      {/* Weight Quick Entry */}
-      <section className="app-card p-4" aria-label="体重記録">
-        <form onSubmit={handleSaveWeight} className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <Scale className="h-4 w-4" />
-            </div>
-            <div>
-              <label htmlFor="home-weight-input" className="block text-xs font-semibold text-slate-700">
-                この日の体重
-              </label>
-              <span className="text-[11px] text-slate-400 tabular-nums">
-                目標 {profile.targetWeight} kg（残り {Math.max(0, summary.remainingWeightKg)} kg）
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <input
-                id="home-weight-input"
-                type="number"
-                step="0.1"
-                min="20"
-                max="300"
-                inputMode="decimal"
-                placeholder={String(summary.effectiveWeight.weight)}
-                value={weightInput}
-                onChange={(e) => setWeightInput(e.target.value)}
-                className="w-24 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-8 text-right text-sm font-semibold text-slate-900 tabular-nums outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
-              />
-              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
-                kg
-              </span>
-            </div>
-            <button
-              id="save-weight-btn"
-              type="submit"
-              className={`flex h-9 items-center justify-center rounded-xl px-3.5 text-xs font-semibold transition active:scale-95 ${
-                weightSavedPulse
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : 'bg-slate-900 text-white hover:bg-slate-800'
-              }`}
-            >
-              {weightSavedPulse ? <Check className="h-4 w-4" /> : '保存'}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      {/* Requirement #9: Condition & Context Tags */}
-      <section className="app-card p-4" aria-label="体調とコンテキストタグ">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">今日の体調・コンテキスト</h2>
-          <span className="text-[11px] font-medium text-slate-400">ワンタップ保存</span>
-        </div>
-
-        {/* 5-level Condition Rating */}
-        <div className="mt-3 grid grid-cols-5 gap-1.5" role="group" aria-label="体調スコア">
-          {CONDITION_LEVELS.map((lv) => {
-            const active = record.conditionScore === lv.score
-            return (
-              <button
-                key={lv.score}
-                type="button"
-                onClick={() =>
-                  onUpdateCondition({ conditionScore: active ? undefined : lv.score })
-                }
-                className={`flex flex-col items-center gap-0.5 rounded-xl border py-2 text-center transition active:scale-95 ${
-                  active
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-[0_1px_0_rgba(5,150,105,0.15)]'
-                    : 'border-slate-200/80 bg-slate-50/70 text-slate-500 hover:bg-slate-100/80'
-                }`}
-              >
-                <span className="text-sm font-bold tabular-nums">{lv.score}</span>
-                <span className="text-[10px] font-medium">{lv.label}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Context Tag Chips */}
-        <div className="mt-3.5">
-          <p className="mb-2 text-[11px] font-medium text-slate-500">コンテキストタグ</p>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="体調タグ選択">
-            {CONDITION_TAGS.map((tag) => {
-              const selected = record.conditionTags.includes(tag)
-              return (
-                <button
-                  key={tag}
-                  id={`tag-${tag}`}
-                  type="button"
-                  onClick={() => toggleTag(tag)}
-                  aria-pressed={selected}
-                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-95 ${
-                    selected
-                      ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50/50'
-                  }`}
-                >
-                  {selected && <Check className="h-3 w-3" />}
-                  {tag}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Optional 1-line memo */}
-        <div className="mt-3.5 flex gap-2">
-          <input
-            id="condition-note-input"
-            type="text"
-            placeholder="ひとことメモ（例：よく眠れた、塩分多めなど）"
-            value={noteInput}
-            onChange={(e) => setNoteInput(e.target.value)}
-            onBlur={() => {
-              if ((record.conditionNote ?? '') !== noteInput.trim()) {
-                onUpdateCondition({ conditionNote: noteInput.trim() || undefined })
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.currentTarget.blur()
-              }
-            }}
-            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-emerald-400 focus:bg-white focus:ring-2 focus:ring-emerald-100"
-          />
-        </div>
-      </section>
     </div>
   )
 }
@@ -585,7 +630,7 @@ function MacroBar({
   const pct = goal > 0 ? Math.min(100, Math.round((value / goal) * 100)) : 0
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-1 text-[11px]">
+      <div className="flex items-baseline justify-between gap-1 text-xs">
         <span className="font-medium text-slate-500">{label}</span>
         <span className="font-semibold text-slate-800 tabular-nums">
           {value}

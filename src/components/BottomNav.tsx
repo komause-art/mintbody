@@ -28,7 +28,7 @@ export function BottomNav({ activeTab, onSelect }: BottomNavProps) {
               type="button"
               onClick={() => onSelect(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`group flex flex-col items-center gap-0.5 rounded-2xl py-2 text-[11px] font-medium transition active:scale-95 ${
+              className={`group flex flex-col items-center gap-0.5 rounded-2xl py-2 text-xs font-medium transition active:scale-95 ${
                 active ? 'text-emerald-700' : 'text-slate-400 hover:text-slate-600'
               }`}
             >
