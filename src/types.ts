@@ -139,7 +139,19 @@ export interface AppState {
   prefs?: UserPrefs
 }
 
+/** 食材1つ分の推定量と、可食部100gあたりの栄養価 */
+export interface Ingredient {
+  name: string
+  grams: number
+  kcal100: number
+  protein100: number
+  fat100: number
+  carbs100: number
+}
+
 export interface ParsedMealSuggestion {
+  /** あれば kcal と PFC はここから計算した値 */
+  ingredients?: Ingredient[]
   name: string
   kcal: number
   protein: number
