@@ -108,15 +108,38 @@ export async function setReminderOn(on: boolean, dinnerLoggedToday: boolean): Pr
   return true
 }
 
-/** 端末の「ドキュメント/MintBody」に保存する。アプリを消しても残る */
-export async function writeBackupFile(filename: string, json: string): Promise<void> {
-  await Filesystem.writeFile({
-    path: `MintBody/${filename}`,
-    data: json,
-    directory: Directory.Documents,
-    encoding: Encoding.UTF8,
-    recursive: true,
-  })
+const INSTALL_KEY = 'mintbody_install_id'
+
+/** 再インストールすると localStorage が消えるので、インストールごとに別の値になる */
+function installId(): string {
+  let id = localStorage.getItem(INSTALL_KEY)
+  if (!id) {
+    id = Math.random().toString(36).slice(2, 6)
+    localStorage.setItem(INSTALL_KEY, id)
+  }
+  return id
+}
+
+/**
+ * 端末の「ドキュメント/MintBody」に保存し、実際のファイル名を返す。アプリを消しても残る。
+ * Androidは前のインストールが作った同名ファイルを上書きできないので、失敗したら別名で保存する。
+ */
+export async function writeBackupFile(filename: string, json: string): Promise<string> {
+  const write = async (name: string) => {
+    await Filesystem.writeFile({
+      path: `MintBody/${name}`,
+      data: json,
+      directory: Directory.Documents,
+      encoding: Encoding.UTF8,
+      recursive: true,
+    })
+    return name
+  }
+  try {
+    return await write(filename)
+  } catch {
+    return write(filename.replace(/\.json$/, `-${installId()}.json`))
+  }
 }
 
 /** 戻るボタン。handler が false を返したらアプリを閉じる */
