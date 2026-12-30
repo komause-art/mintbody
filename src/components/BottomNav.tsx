@@ -1,4 +1,4 @@
-import { ClipboardPenLine, Home, TrendingDown } from 'lucide-react'
+import { Home, TrendingDown } from 'lucide-react'
 import type { TabId } from '../types'
 
 interface BottomNavProps {
@@ -8,7 +8,6 @@ interface BottomNavProps {
 
 const ITEMS: readonly { id: TabId; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'ホーム', icon: Home },
-  { id: 'log', label: '記録', icon: ClipboardPenLine },
   { id: 'roadmap', label: 'ロードマップ', icon: TrendingDown },
 ]
 
@@ -18,7 +17,7 @@ export function BottomNav({ activeTab, onSelect }: BottomNavProps) {
       aria-label="メインナビゲーション"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-[#e3ede7] bg-white/92 backdrop-blur-md safe-pb"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-3 px-2 pt-1.5">
+      <div className="mx-auto grid max-w-lg grid-cols-2 px-2 pt-1.5">
         {ITEMS.map((item) => {
           const Icon = item.icon
           const active = activeTab === item.id

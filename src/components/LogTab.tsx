@@ -31,11 +31,11 @@ import {
   calculateMetabolicSummary,
   getExercisePresets,
 } from '../lib/metabolism'
-import { DateNavigator } from './DateNavigator'
+import { StapleMealPicker } from './StapleMealPicker'
+import { guessMealCategory } from '../lib/stapleMeals'
 
 interface LogTabProps {
   selectedDate: string
-  onDateChange: (date: string) => void
   record: DailyRecord
   yesterdayRecord?: DailyRecord
   allRecords: Record<string, DailyRecord>
@@ -67,17 +67,8 @@ function isSameMealAsFav(meal: { name: string; kcal: number }, fav: FavoriteMeal
   return meal.name.trim().toLowerCase() === fav.name.trim().toLowerCase() && meal.kcal === fav.kcal
 }
 
-function guessMealCategory(): MealCategory {
-  const hour = new Date().getHours()
-  if (hour >= 4 && hour < 11) return 'breakfast'
-  if (hour >= 11 && hour < 15) return 'lunch'
-  if (hour >= 17 && hour < 23) return 'dinner'
-  return 'snack'
-}
-
 export function LogTab({
   selectedDate,
-  onDateChange,
   record,
   yesterdayRecord,
   allRecords,
@@ -122,7 +113,7 @@ export function LogTab({
   const [mealP, setMealP] = useState('')
   const [mealF, setMealF] = useState('')
   const [mealC, setMealC] = useState('')
-  const [mealCategory, setMealCategory] = useState<MealCategory>(guessMealCategory)
+  const [mealCategory, setMealCategory] = useState<MealCategory>(() => guessMealCategory())
   const [mealSource, setMealSource] = useState<MealEntry['source']>('manual')
   const [alsoFavorite, setAlsoFavorite] = useState(false)
 
@@ -130,7 +121,9 @@ export function LogTab({
   const presets = getExercisePresets()
   const [exName, setExName] = useState('ウォーキング')
   const [exMinutes, setExMinutes] = useState('30')
-  const [exKcal, setExKcal] = useState(String(calculateExerciseKcal(3.5, latestWeight, 30)))
+  // null の間は最新の体重から自動換算する
+  const [exKcalInput, setExKcal] = useState<string | null>(null)
+  const exKcal = exKcalInput ?? String(calculateExerciseKcal(3.5, latestWeight, 30))
 
   const resetMealForm = () => {
     setEditingMealId(null)
@@ -286,20 +279,8 @@ export function LogTab({
   const totalMealKcal = Math.round(record.meals.reduce((s, m) => s + m.kcal, 0))
   const totalExKcal = Math.round(record.exercises.reduce((s, e) => s + e.kcal, 0))
 
-  const hasAnyRecord =
-    record.weight !== undefined ||
-    record.meals.length > 0 ||
-    record.exercises.length > 0 ||
-    record.conditionTags.length > 0 ||
-    record.conditionScore !== undefined
-
   return (
     <div className="space-y-4 animate-fade-up">
-      <DateNavigator
-        selectedDate={selectedDate}
-        onChange={onDateChange}
-        hasRecord={hasAnyRecord}
-      />
 
       {/* Compact Segmented Switcher */}
       <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#eaf2ee] p-1">
@@ -333,6 +314,8 @@ export function LogTab({
 
       {logMode === 'meal' ? (
         <>
+          <StapleMealPicker meals={record.meals} onAddMeal={(meal) => onAddMeal(meal)} onDeleteMeal={onDeleteMeal} />
+
           {/* Requirement #5: Zero-friction Actions (Copy Yesterday + Favorites 1-tap) */}
           <section className="app-card p-4 space-y-3.5" aria-label="クイック入力">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,4 +1,4 @@
-export type TabId = 'home' | 'log' | 'roadmap'
+export type TabId = 'home' | 'roadmap'
 
 export type Gender = 'female' | 'male' | 'other'
 
