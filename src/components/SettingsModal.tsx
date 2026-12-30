@@ -21,11 +21,15 @@ import {
   normalizeGeminiModel,
   testGeminiConnection,
 } from '../lib/gemini'
+import { isNativeApp } from '../lib/native'
+import { AppFeatures } from './AppFeatures'
 import type { ConnectionTestResult } from '../lib/gemini'
 import { calculateMetabolicSummary } from '../lib/metabolism'
 import { createBlankState, downloadJsonBackup, validateAndNormalizeState } from '../lib/storage'
 
 interface SettingsModalProps {
+  onSyncHealth: () => void
+  dinnerLoggedToday: boolean
   open: boolean
   onClose: () => void
   state: AppState
@@ -38,6 +42,8 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({
+  onSyncHealth,
+  dinnerLoggedToday,
   open,
   onClose,
   state,
@@ -85,8 +91,8 @@ export function SettingsModal({
     }
   }
 
-  const handleExport = () => {
-    const filename = downloadJsonBackup(
+  const handleExport = async () => {
+    const filename = await downloadJsonBackup(
       {
         ...state,
         profile,
@@ -94,7 +100,7 @@ export function SettingsModal({
       },
       includeApiKeyInExport,
     )
-    notify(`${filename} をダウンロードしました`, 'success')
+    notify(isNativeApp ? `${filename} に保存しました` : `${filename} をダウンロードしました`, 'success')
   }
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -182,6 +188,15 @@ export function SettingsModal({
 
         {/* Scrollable Body */}
         <form id="settings-form" onSubmit={handleSave} className="flex-1 overflow-y-auto px-5 py-4 space-y-6">
+          {isNativeApp && (
+            <AppFeatures
+              isSampleData={Boolean(state.isSampleData)}
+              dinnerLoggedToday={dinnerLoggedToday}
+              onSyncHealth={onSyncHealth}
+              notify={notify}
+            />
+          )}
+
           {/* Section 1: Data Backup (Requirement #1) */}
           <section className="space-y-2.5" aria-label="データバックアップ">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -189,7 +204,9 @@ export function SettingsModal({
             </h3>
             <div className="rounded-2xl border border-[#e3ede7] bg-[#f7fbf9] p-3.5 space-y-3">
               <p className="text-xs leading-relaxed text-slate-600">
-                記録データはブラウザ（localStorage）に保存されます。機種変更やキャッシュ削除に備え、定期的にJSONバックアップを保存してください。
+                {isNativeApp
+                  ? '記録はこのスマホに保存され、「ドキュメント/MintBody」にも自動でバックアップします（直近7日分・APIキーなし）。機種変更のときは、このフォルダのファイルを移して「インポート」してください。'
+                  : '記録データはブラウザ（localStorage）に保存されます。機種変更やキャッシュ削除に備え、定期的にJSONバックアップを保存してください。'}
               </p>
 
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-500 select-none">
@@ -206,7 +223,7 @@ export function SettingsModal({
                 <button
                   id="export-json-btn"
                   type="button"
-                  onClick={handleExport}
+                  onClick={() => void handleExport().catch(() => notify('バックアップを保存できませんでした', 'error'))}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 active:scale-[0.98]"
                 >
                   <Download className="h-4 w-4" />

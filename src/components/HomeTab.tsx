@@ -66,6 +66,12 @@ export function HomeTab({
 }: HomeTabProps) {
   const [weightInput, setWeightInput] = useState(record.weight !== undefined ? String(record.weight) : '')
   const [noteInput, setNoteInput] = useState(record.conditionNote ?? '')
+  // アプリ版の取り込みで体重が入ったら、入力欄にも反映する
+  const [seenWeight, setSeenWeight] = useState(record.weight)
+  if (record.weight !== seenWeight) {
+    setSeenWeight(record.weight)
+    setWeightInput(record.weight !== undefined ? String(record.weight) : '')
+  }
   const [weightSavedPulse, setWeightSavedPulse] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [conditionOpen, setConditionOpen] = useState(false)
@@ -392,6 +398,18 @@ export function HomeTab({
             </p>
           </div>
         </div>
+
+        {(record.steps || record.sleepMinutes || record.healthExerciseMinutes) && (
+          <p id="health-summary" className="mt-2.5 rounded-xl bg-[#f5faf7] p-3 text-xs font-medium text-slate-700 tabular-nums">
+            {[
+              record.steps && `歩数 ${record.steps.toLocaleString()} / ${stepGuide}歩`,
+              record.sleepMinutes && `睡眠 ${Math.floor(record.sleepMinutes / 60)}時間${record.sleepMinutes % 60}分`,
+              record.healthExerciseMinutes && `時計などの運動 ${record.healthExerciseMinutes}分`,
+            ]
+              .filter(Boolean)
+              .join('・')}
+          </p>
+        )}
 
         <button
           id="toggle-menus"

@@ -1,4 +1,5 @@
 import { markBackupDone } from './backup'
+import { isNativeApp, writeBackupFile } from './native'
 import { CONDITION_TAGS } from '../types'
 import type {
   AppState,
@@ -218,6 +219,7 @@ export function stripSampleData(state: AppState): AppState {
       conditionScore: demo && rec.conditionScore === demo.conditionScore ? undefined : rec.conditionScore,
       conditionTags: sameTags ? [] : rec.conditionTags,
       conditionNote: demo && rec.conditionNote === demo.conditionNote ? undefined : rec.conditionNote,
+      ...healthFields(rec),
     }
     const hasData =
       next.weight !== undefined ||
@@ -225,7 +227,8 @@ export function stripSampleData(state: AppState): AppState {
       next.exercises.length > 0 ||
       next.conditionScore !== undefined ||
       next.conditionTags.length > 0 ||
-      Boolean(next.conditionNote)
+      Boolean(next.conditionNote) ||
+      Object.keys(healthFields(next)).length > 0
     if (hasData) records[date] = next
   }
 
@@ -305,9 +308,14 @@ export function buildExportPayload(state: AppState, includeApiKey = false): stri
   return JSON.stringify(exportObj, null, 2)
 }
 
-export function downloadJsonBackup(state: AppState, includeApiKey = false): string {
+export async function downloadJsonBackup(state: AppState, includeApiKey = false): Promise<string> {
   const filename = `mintbody-backup-${getTodayKey()}.json`
   const json = buildExportPayload(state, includeApiKey)
+  if (isNativeApp) {
+    await writeBackupFile(filename, json)
+    markBackupDone()
+    return `ドキュメント/MintBody/${filename}`
+  }
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -423,6 +431,7 @@ export function validateAndNormalizeState(
       conditionScore,
       conditionTags,
       conditionNote: typeof r.conditionNote === 'string' ? r.conditionNote : undefined,
+      ...healthFields(r),
     }
   }
 
@@ -466,6 +475,15 @@ export function validateAndNormalizeState(
     recordCount: Object.keys(records).length,
     favoriteCount: favorites.length,
   }
+}
+
+function healthFields(r: object): Partial<DailyRecord> {
+  const out: Partial<DailyRecord> = {}
+  for (const key of ['steps', 'sleepMinutes', 'healthExerciseMinutes'] as const) {
+    const value = (r as Record<string, unknown>)[key]
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) out[key] = Math.round(value)
+  }
+  return out
 }
 
 function normalizePrefs(raw: unknown): UserPrefs | undefined {
