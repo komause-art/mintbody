@@ -25,6 +25,7 @@ interface HomeTabProps {
     conditionNote?: string
   }) => void
   onQuickAddExercise: (name: string, minutes: number, kcal: number) => void
+  onDeleteExercise: (exId: string) => void
   onAutoAdjustTargetDate: (newTargetDate: string, newTargetIntake: number) => void
   /** 食事・運動の記録欄。同じ画面に続けて表示する。 */
   recordSection: React.ReactNode
@@ -49,6 +50,7 @@ export function HomeTab({
   onUpdateWeight,
   onUpdateCondition,
   onQuickAddExercise,
+  onDeleteExercise,
   onAutoAdjustTargetDate,
   recordSection,
   prefs,
@@ -89,6 +91,7 @@ export function HomeTab({
   const menu = findExerciseMenu(menus, prefs.exerciseMenu ?? '')
   const menuKcal = calculateExerciseKcal(menu.mets, summary.effectiveWeight.weight, menu.minutes)
   const achieved = achievedBy(record.exercises, menus, menu.name)
+  const logged = record.exercises.filter((e) => e.name === menu.name)
   const stepGoal = profile.age >= 65 ? 6000 : 8000
 
   const protein = Math.round(record.meals.reduce((s, m) => s + m.protein, 0) * 10) / 10
@@ -423,15 +426,36 @@ export function HomeTab({
         ) : (
           <>
             <p className="mt-1 text-xs text-slate-600">{menu.howTo}</p>
-            <button
-              id="log-goal-exercise-btn"
-              type="button"
-              onClick={() => onQuickAddExercise(menu.name, menu.minutes, menuKcal)}
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 text-sm font-bold text-white tabular-nums active:bg-emerald-700"
-            >
-              <Check className="h-4 w-4" />
-              やった（約{menuKcal}kcal）
-            </button>
+            {/* 誤タップと二重記録を防ぐ：小さめのボタンにして、記録後は押せない表示に変える。
+                取り消しは反対の端に置き、続けて2回押しても消えないようにする */}
+            {logged.length === 0 ? (
+              <div className="mt-3 flex justify-end">
+                <button
+                  id="log-goal-exercise-btn"
+                  type="button"
+                  onClick={() => onQuickAddExercise(menu.name, menu.minutes, menuKcal)}
+                  className="flex min-h-11 items-center gap-1.5 rounded-xl border border-emerald-600 px-4 text-sm font-bold text-emerald-700 tabular-nums active:bg-emerald-50"
+                >
+                  <Check className="h-4 w-4" />
+                  やった（約{menuKcal}kcal）
+                </button>
+              </div>
+            ) : (
+              <div className="mt-3 flex min-h-11 items-center justify-between gap-3">
+                <button
+                  id="undo-goal-exercise-btn"
+                  type="button"
+                  onClick={() => onDeleteExercise(logged[logged.length - 1].id)}
+                  className="min-h-11 pr-4 text-xs font-semibold text-slate-600 underline"
+                >
+                  取り消す
+                </button>
+                <p className="flex items-center gap-1.5 text-sm font-bold text-emerald-700 tabular-nums">
+                  <Check className="h-4 w-4" />
+                  記録済み{logged.length > 1 ? `（${logged.length}回）` : ''}
+                </p>
+              </div>
+            )}
             <p className="mt-2 text-xs text-slate-600 tabular-nums">
               {achieved ? `達成：${achieved}` : `記録 ${exerciseMinutes}分。どれか1つか、合計30分で達成`}
             </p>

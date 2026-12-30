@@ -553,6 +553,7 @@ export function App() {
             onUpdateWeight={handleUpdateWeight}
             onUpdateCondition={handleUpdateCondition}
             onQuickAddExercise={handleQuickAddExercise}
+            onDeleteExercise={handleDeleteExercise}
             onAutoAdjustTargetDate={handleAutoAdjustTargetDate}
             prefs={prefs}
             onChangePrefs={handleChangePrefs}
