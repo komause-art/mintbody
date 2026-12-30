@@ -93,6 +93,10 @@ export interface DailyRecord {
   conditionScore?: 1 | 2 | 3 | 4 | 5
   conditionTags: ConditionTag[]
   conditionNote?: string
+  /** ここから3つはAndroidアプリがヘルスコネクトから取り込む */
+  steps?: number
+  sleepMinutes?: number
+  healthExerciseMinutes?: number
 }
 
 export interface UserProfile {

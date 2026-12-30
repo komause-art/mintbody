@@ -53,6 +53,10 @@ function RoadmapLoadError() {
     </div>
   )
 }
+import { isNativeApp, onBackButton, readHealth, scheduleReminders, writeBackupFile } from './lib/native'
+import { mergeHealth } from './lib/healthMerge'
+import { markBackupDone } from './lib/backup'
+import { buildExportPayload } from './lib/storage'
 
 const EMPTY_PREFS: UserPrefs = { customStaples: [], hiddenStaples: [] }
 
@@ -102,6 +106,69 @@ export function App() {
       window.clearInterval(timer)
     }
   }, [])
+
+  // ---- ここからAndroidアプリ版だけの処理 ----
+  const syncHealth = useCallback(
+    async (ask: boolean) => {
+      try {
+        const { days, allowed } = await readHealth(ask)
+        setState((prev) => {
+          if (prev.isSampleData) return prev
+          const records = mergeHealth(prev.records, days)
+          return records === prev.records ? prev : { ...prev, records }
+        })
+        if (ask) {
+          notify(allowed ? '健康データを取り込みました' : '健康データの利用が許可されていません', allowed ? 'success' : 'error')
+        }
+      } catch (err) {
+        if (ask) notify(err instanceof Error ? err.message : '健康データを読み取れませんでした', 'error')
+      }
+    },
+    [notify],
+  )
+
+  const dinnerLoggedToday = Boolean(state.records[getTodayKey()]?.meals.some((m) => m.category === 'dinner'))
+
+  // 起動時と、アプリに戻ったときに取り込む
+  useEffect(() => {
+    if (!isNativeApp || state.isSampleData) return
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void syncHealth(false)
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [state.isSampleData, syncHealth])
+
+  useEffect(() => {
+    if (!isNativeApp) return
+    const reschedule = () => void scheduleReminders(dinnerLoggedToday).catch(() => undefined)
+    reschedule()
+    document.addEventListener('visibilitychange', reschedule)
+    return () => document.removeEventListener('visibilitychange', reschedule)
+  }, [dinnerLoggedToday])
+
+  // 自動バックアップ（曜日ごとに1ファイル、直近7日分）。APIキーは含めない
+  useEffect(() => {
+    if (!isNativeApp || state.isSampleData || Object.keys(state.records).length === 0) return
+    const timer = window.setTimeout(() => {
+      writeBackupFile(`mintbody-auto-${new Date().getDay()}.json`, buildExportPayload(state)).then(
+        markBackupDone,
+        () => notify('自動バックアップに失敗しました。設定から保存してください', 'error'),
+      )
+    }, 2000)
+    return () => window.clearTimeout(timer)
+  }, [state, notify])
+
+  useEffect(() => {
+    if (!isNativeApp) return
+    return onBackButton(() => {
+      if (settingsOpen) setSettingsOpen(false)
+      else if (activeTab !== 'home') setActiveTab('home')
+      else return false
+      return true
+    })
+  }, [settingsOpen, activeTab])
 
   const currentRecord: DailyRecord = state.records[selectedDate] ?? createEmptyRecord(selectedDate)
   const yesterdayKey = addDays(selectedDate, -1)
@@ -406,7 +473,7 @@ export function App() {
   return (
     <div className="min-h-dvh bg-[#f5f9f7] text-slate-800">
       {/* Sticky Minimal Header */}
-      <header className="sticky top-0 z-20 border-b border-[#e5eee8]/90 bg-[#f5f9f7]/88 backdrop-blur-md">
+      <header style={{ paddingTop: 'var(--safe-area-inset-top, env(safe-area-inset-top, 0px))' }} className="sticky top-0 z-20 border-b border-[#e5eee8]/90 bg-[#f5f9f7]/88 backdrop-blur-md">
         <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
@@ -458,8 +525,10 @@ export function App() {
             onChangePrefs={handleChangePrefs}
             needsBackup={shouldRemindBackup(state)}
             onBackup={() => {
-              downloadJsonBackup(state)
-              notify('バックアップを保存しました', 'success')
+              downloadJsonBackup(state).then(
+                () => notify('バックアップを保存しました', 'success'),
+                () => notify('バックアップを保存できませんでした', 'error'),
+              )
             }}
             onSnoozeBackup={() => {
               snoozeBackupReminder()
@@ -529,6 +598,8 @@ export function App() {
           onResetBlank={handleResetBlank}
           onLoadSample={handleLoadSample}
           notify={notify}
+          onSyncHealth={() => void syncHealth(true)}
+          dinnerLoggedToday={dinnerLoggedToday}
         />
       )}
 
